@@ -33,3 +33,23 @@ def test_answer_tokenizes_the_same_after_prefix(tok):
     joint = tok(CLICK_PREFIX + answer, add_special_tokens=False).input_ids
     alone = tok(answer, add_special_tokens=False).input_ids
     assert joint[-len(alone):] == alone
+
+
+def test_chat_template_renders_cookbook_tool_prompt():
+    """tools= must render the qwen-agent Nous function-call block the cookbook uses."""
+    try:
+        proc = transformers.AutoProcessor.from_pretrained(
+            "Qwen/Qwen3-VL-2B-Instruct", local_files_only=True
+        )
+    except OSError:
+        pytest.skip("Qwen3-VL processor not cached locally")
+    from agd.agent.prompts import TOOLS, build_messages
+
+    text = proc.apply_chat_template(
+        build_messages(None, "t", [], "Warn."), tools=TOOLS, tokenize=False,
+        add_generation_prompt=True,
+    )
+    assert text.startswith("<|im_start|>system\nYou are a helpful assistant.\nWarn.\n\n# Tools")
+    assert '{"type": "function", "function": {"name": "computer_use"' in text
+    assert "<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}" in text
+    assert text.endswith("<|im_start|>assistant\n")

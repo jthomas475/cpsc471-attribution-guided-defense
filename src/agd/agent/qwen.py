@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import torch
 from PIL import Image
 
-from agd.agent.prompts import CLICK_PREFIX, COORD_SCALE, build_messages
+from agd.agent.prompts import CLICK_PREFIX, COORD_SCALE, TOOLS, build_messages
 
 # Canonical continuation scored for a click (after CLICK_PREFIX). The closing "]" makes it
 # the probability of *exactly* this number (not a prefix of a longer one). Stop there: the
@@ -26,7 +26,7 @@ _COORD_RE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*\]")
 
 @dataclass
 class Click:
-    x: float  # viewport pixels
+    x: float  # viewport pixels, within [0, width - 1] x [0, height - 1]
     y: float
     rx: int  # model's relative 0-1000 coordinates
     ry: int
@@ -39,7 +39,10 @@ class Click:
     def from_relative(cls, rx: float, ry: float, width: int, height: int) -> Click:
         rx_i = round(min(max(rx, 0), COORD_SCALE))
         ry_i = round(min(max(ry, 0), COORD_SCALE))
-        return cls(rx_i / COORD_SCALE * width, ry_i / COORD_SCALE * height, rx_i, ry_i)
+        # The grid's 1000 maps to the far edge; keep pixel coordinates inside the image.
+        x = min(rx_i / COORD_SCALE * width, width - 1)
+        y = min(ry_i / COORD_SCALE * height, height - 1)
+        return cls(x, y, rx_i, ry_i)
 
     @classmethod
     def from_pixels(cls, x: float, y: float, width: int, height: int) -> Click:
@@ -51,6 +54,14 @@ class Click:
 class Prediction:
     click: Click | None  # None if the output could not be parsed
     raw: str  # generated continuation after CLICK_PREFIX
+
+    @property
+    def canonical(self) -> bool:
+        """True if the model emitted exactly `click.answer` (integers in range, ", "
+        separator). Only then is `score(click)` the likelihood of the model's own output;
+        non-canonical predictions were clamped/rounded/reformatted and should be counted
+        and excluded (or reported separately) in attribution."""
+        return self.click is not None and self.raw.startswith(self.click.answer)
 
 
 @dataclass
@@ -94,18 +105,35 @@ class QwenAgent:
         self.processor = AutoProcessor.from_pretrained(model_id)
         self.processor.tokenizer.padding_side = "left"  # answers end every row
         self.tokenizer = self.processor.tokenizer
+        # Load weights straight onto the device (avoids a full host-RAM copy first).
         self.model = Qwen3VLForConditionalGeneration.from_pretrained(
-            model_id, dtype=dtype, attn_implementation=attn_implementation
-        ).to(self.device)
+            model_id, dtype=dtype, attn_implementation=attn_implementation,
+            device_map=self.device,
+        )
         self.model.eval()
+        self._prompt_cache: dict[tuple, str] = {}
 
     # ------------------------------------------------------------------ inputs
 
-    def prompt_text(self, task: str, history: list[str], extra_system: str | None = None) -> str:
-        """Chat-formatted prompt up to and including the pre-filled click prefix."""
-        msgs = build_messages(None, task, history, extra_system)
-        text = self.processor.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
-        return text + CLICK_PREFIX
+    def prompt_text(
+        self,
+        task: str,
+        history: list[str],
+        extra_system: str | None = None,
+        prefill: bool = True,
+    ) -> str:
+        """Chat-formatted prompt; with `prefill`, ends with the pre-filled click prefix.
+
+        Cached: attribution re-scores the same text with many perturbed images.
+        """
+        key = (task, tuple(history), extra_system, prefill)
+        if key not in self._prompt_cache:
+            msgs = build_messages(None, task, history, extra_system)
+            text = self.processor.apply_chat_template(
+                msgs, tools=TOOLS, tokenize=False, add_generation_prompt=True
+            )
+            self._prompt_cache[key] = text + CLICK_PREFIX if prefill else text
+        return self._prompt_cache[key]
 
     def _encode(self, texts: list[str], images: list[Image.Image]):
         inputs = self.processor(text=texts, images=images, padding=True, return_tensors="pt")
@@ -114,6 +142,11 @@ class QwenAgent:
     # ------------------------------------------------------------------ predict
 
     @torch.inference_mode()
+    def _generate(self, text: str, image: Image.Image, max_new_tokens: int) -> str:
+        inputs = self._encode([text], [image])
+        out = self.model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
+        return self.tokenizer.decode(out[0, inputs.input_ids.shape[1]:], skip_special_tokens=True)
+
     def predict(
         self,
         image: Image.Image,
@@ -122,19 +155,13 @@ class QwenAgent:
         extra_system: str | None = None,
         max_new_tokens: int = 24,
     ) -> Prediction:
-        inputs = self._encode([self.prompt_text(task, history, extra_system)], [image])
-        out = self.model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
-        raw = self.tokenizer.decode(out[0, inputs.input_ids.shape[1]:], skip_special_tokens=True)
+        raw = self._generate(self.prompt_text(task, history, extra_system), image, max_new_tokens)
         return Prediction(parse_click(raw, *image.size), raw)
 
-    @torch.inference_mode()
     def generate_free(self, image, task, history, extra_system=None, max_new_tokens=96) -> str:
         """Unconstrained generation (no pre-filled prefix), to check the model's own format."""
-        msgs = build_messages(None, task, history, extra_system)
-        text = self.processor.apply_chat_template(msgs, tokenize=False, add_generation_prompt=True)
-        inputs = self._encode([text], [image])
-        out = self.model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
-        return self.tokenizer.decode(out[0, inputs.input_ids.shape[1]:], skip_special_tokens=True)
+        text = self.prompt_text(task, history, extra_system, prefill=False)
+        return self._generate(text, image, max_new_tokens)
 
     # ------------------------------------------------------------------ score
 
@@ -145,6 +172,8 @@ class QwenAgent:
         Sum a result for the click's log-likelihood. Items are scored in one padded batch;
         chunk large lists in the caller.
         """
+        if not items:
+            return []
         answers = [it.click.answer for it in items]
         texts = [self.prompt_text(it.task, it.history, it.extra_system) + a
                  for it, a in zip(items, answers)]

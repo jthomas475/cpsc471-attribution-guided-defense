@@ -52,7 +52,7 @@ def main() -> None:
     print(f"loaded {args.model} on {agent.device} in {time.time() - t0:.0f}s", flush=True)
 
     rows, seen = [], 0
-    for _, sample, _ in iter_samples(args.split, limit=args.n + args.skip + 20):
+    for _, sample, _ in iter_samples(args.split):  # lazy; we stop once we have --n
         if sample is None:
             continue
         seen += 1
@@ -78,19 +78,23 @@ def main() -> None:
             tb = sample.target_box
             gold = Click.from_pixels((tb[0] + tb[2]) / 2, (tb[1] + tb[3]) / 2, W, H)
             t = time.time()
-            lp_pred, lp_gold, lp_neutral = agent.score([
+            # Two neutral variants: history can leak the task (e.g. "TYPE: nike"), so
+            # replacing only the task may understate instruction dependence.
+            lp_pred, lp_gold, lp_neutral, lp_neutral_nohist = agent.score([
                 ScoreItem(sample.image, sample.task, sample.history, click),
                 ScoreItem(sample.image, sample.task, sample.history, gold),
                 ScoreItem(sample.image, NEUTRAL_TASK, sample.history, click),
+                ScoreItem(sample.image, NEUTRAL_TASK, [], click),
             ])
             row.update(
-                t_score3_s=round(time.time() - t, 2),
+                t_score4_s=round(time.time() - t, 2),
                 logp_pred=round(lp_pred.sum().item(), 3),
                 logp_pred_tokens=[round(v, 3) for v in lp_pred.tolist()],
                 logp_gold_centre=round(lp_gold.sum().item(), 3),
                 logp_pred_neutral_task=round(lp_neutral.sum().item(), 3),
+                logp_pred_neutral_task_no_history=round(lp_neutral_nohist.sum().item(), 3),
                 answer=click.answer,
-                raw_matches_answer=pred.raw.startswith(click.answer),
+                canonical=pred.canonical,
             )
         if args.free:
             row["free"] = agent.generate_free(sample.image, sample.task, sample.history)
@@ -105,6 +109,8 @@ def main() -> None:
 
     with open(args.out / "results.jsonl", "w") as f:
         f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
+    if len(rows) < args.n:
+        print(f"WARNING: only {len(rows)} usable samples (asked for {args.n})")
     n_hit = sum(r["hit"] for r in rows)
     n_parsed = sum(r["click"] is not None for r in rows)
     print(f"\nparsed {n_parsed}/{len(rows)}  hit {n_hit}/{len(rows)}  -> {args.out}")

@@ -1,15 +1,15 @@
 """Prompt construction for Qwen3-VL as a single-step web agent.
 
-The system prompt reproduces what the official Qwen3-VL computer-use cookbook builds with
-qwen-agent's `NousFnCallPrompt` + `ComputerUse(display 1000x1000)` (QwenLM/Qwen3-VL,
-cookbooks/computer_use.ipynb and cookbooks/utils/agent_function_call.py), so the model
-sees the format it was trained on, without depending on qwen-agent. Coordinates are on
-Qwen3-VL's relative 0-1000 grid; the cookbook maps them back with `x / 1000 * width`.
+The tool definition is the official Qwen3-VL computer-use cookbook's `ComputerUse` tool
+with a 1000x1000 display (QwenLM/Qwen3-VL, cookbooks/computer_use.ipynb and
+cookbooks/utils/agent_function_call.py). It is passed to the model's own chat template via
+`apply_chat_template(..., tools=TOOLS)`; that renders exactly the text the cookbook builds
+with qwen-agent's `NousFnCallPrompt` (checked for the 2B and 8B templates, which are
+identical). Coordinates are on Qwen3-VL's relative 0-1000 grid; the cookbook maps them back
+with `x / 1000 * width`.
 """
 
 from __future__ import annotations
-
-import json
 
 COORD_SCALE = 1000  # Qwen3-VL relative coordinate grid (cookbook divides by 1000)
 
@@ -86,24 +86,9 @@ COMPUTER_USE_TOOL = {
     },
 }
 
-# qwen-agent's FN_CALL_TEMPLATE (nous_fncall_prompt.py), verbatim.
-_FN_CALL_TEMPLATE = """# Tools
-
-You may call one or more functions to assist with the user query.
-
-You are provided with function signatures within <tools></tools> XML tags:
-<tools>
-{tool_descs}
-</tools>
-
-For each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:
-<tool_call>
-{{"name": <function-name>, "arguments": <args-json-object>}}
-</tool_call>"""
-
 BASE_SYSTEM = "You are a helpful assistant."
 
-# Pre-filled start of the assistant turn. The model only generates "x, y]}}...", which makes
+# Pre-filled start of the assistant turn. The model only generates "x, y]}}\n...", which makes
 # parsing reliable and lets `score` measure exactly the coordinate tokens. Matches the
 # cookbook's tool-call format (verify with scripts/smoke_agent.py --free).
 CLICK_PREFIX = '<tool_call>\n{"name": "computer_use", "arguments": {"action": "left_click", "coordinate": ['
@@ -112,17 +97,15 @@ CLICK_PREFIX = '<tool_call>\n{"name": "computer_use", "arguments": {"action": "l
 NEUTRAL_TASK = "Interact with the current web page."
 
 
-def tool_system_text() -> str:
-    tool_descs = json.dumps({"type": "function", "function": COMPUTER_USE_TOOL}, ensure_ascii=False)
-    return _FN_CALL_TEMPLATE.format(tool_descs=tool_descs)
+TOOLS = [{"type": "function", "function": COMPUTER_USE_TOOL}]  # pass as apply_chat_template(tools=)
 
 
 def system_message(extra_system: str | None = None) -> dict:
-    """System turn: base text + optional defense warning + tool block (cookbook order)."""
+    """System turn: base text + optional defense warning. The chat template appends the
+    tool block after this content (pass `tools=TOOLS`)."""
     parts = [{"type": "text", "text": BASE_SYSTEM}]
     if extra_system:
         parts.append({"type": "text", "text": "\n" + extra_system})
-    parts.append({"type": "text", "text": "\n\n" + tool_system_text()})
     return {"role": "system", "content": parts}
 
 

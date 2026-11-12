@@ -59,10 +59,10 @@ requires-dist = [
     { name = "numpy", specifier = ">=1.26" },
     { name = "pandas", specifier = ">=2.2" },
     { name = "pillow", specifier = ">=10.0" },
-    { name = "torch", specifier = ">=2.4" },
+    { name = "torch", specifier = ">=2.15" },
     { name = "torchvision", specifier = ">=0.29.2" },
     { name = "tqdm", specifier = ">=4.66" },
-    { name = "transformers", specifier = ">=4.57" },
+    { name = "transformers", specifier = ">=5.0" },
 ]
 
 [package.metadata.requires-dev]

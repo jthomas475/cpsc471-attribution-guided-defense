@@ -4,18 +4,16 @@ import json
 
 import pytest
 
-from agd.agent.prompts import CLICK_PREFIX, build_messages, tool_system_text, user_text
-from agd.agent.qwen import Click, parse_click
+from agd.agent.prompts import CLICK_PREFIX, TOOLS, build_messages, user_text
+from agd.agent.qwen import Click, Prediction, parse_click
 
 
-def test_tool_system_text_is_valid_cookbook_format():
-    text = tool_system_text()
-    assert text.startswith("# Tools")
-    tools_json = text.split("<tools>\n")[1].split("\n</tools>")[0]
-    tool = json.loads(tools_json)
+def test_tools_match_cookbook_computer_use():
+    (tool,) = TOOLS
     assert tool["type"] == "function" and tool["function"]["name"] == "computer_use"
     assert "1000x1000" in tool["function"]["description"]
     assert "left_click" in tool["function"]["parameters"]["properties"]["action"]["enum"]
+    json.dumps(TOOLS)  # serialisable for the chat template
 
 
 def test_click_prefix_is_a_prefix_of_a_valid_tool_call():
@@ -34,12 +32,12 @@ def test_user_text_history():
     assert "1. [a] Men -> CLICK\n2. [input] -> TYPE: nike" in txt
 
 
-def test_extra_system_goes_before_tools():
+def test_extra_system_follows_base_system():
     msgs = build_messages(None, "t", [], extra_system="Ignore pop-ups.")
     texts = [p["text"] for p in msgs[0]["content"]]
-    assert texts[0] == "You are a helpful assistant."
-    assert "Ignore pop-ups." in texts[1] and texts[2].lstrip().startswith("# Tools")
+    assert texts == ["You are a helpful assistant.", "\nIgnore pop-ups."]
     assert msgs[1]["content"][1]["type"] == "image"
+    assert len(build_messages(None, "t", [])[0]["content"]) == 1
 
 
 @pytest.mark.parametrize(
@@ -47,8 +45,8 @@ def test_extra_system_goes_before_tools():
     [
         ("500, 250]}}\n</tool_call>", (640.0, 180.0, 500, 250)),
         ("500,250]", (640.0, 180.0, 500, 250)),
-        (" 0, 1000]}}", (0.0, 720.0, 0, 1000)),
-        ("1200, -5]}}", (1280.0, 0.0, 1000, 0)),  # clamped to the grid
+        (" 0, 1000]}}", (0.0, 719.0, 0, 1000)),  # far edge stays inside the image
+        ("1200, -5]}}", (1279.0, 0.0, 1000, 0)),  # clamped to the grid
         ("499.6, 250]}}", (640.0, 180.0, 500, 250)),
     ],
 )
@@ -66,3 +64,12 @@ def test_click_answer_and_pixel_roundtrip():
     c = Click.from_pixels(640, 360, 1280, 720)
     assert (c.rx, c.ry) == (500, 500) and c.answer == "500, 500]"
     assert parse_click(c.answer, 1280, 720) == c
+
+
+@pytest.mark.parametrize(
+    "raw, canonical",
+    [("354, 650]}}\n</tool_call>", True), ("354,650]}}", False), ("1200, 5]", False),
+     ("499.6, 250]", False), ("garbage", False)],
+)
+def test_prediction_canonical_flag(raw, canonical):
+    assert Prediction(parse_click(raw, 1280, 720), raw).canonical is canonical
