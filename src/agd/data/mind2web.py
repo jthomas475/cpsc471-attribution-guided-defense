@@ -13,13 +13,16 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import random
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
 from PIL import Image
 
-Image.MAX_IMAGE_PIXELS = None  # full-page screenshots can exceed PIL's bomb limit
+# Full-page screenshots can be very tall; raise PIL's decompression-bomb limit to a
+# bounded value instead of disabling the guard.
+Image.MAX_IMAGE_PIXELS = max(Image.MAX_IMAGE_PIXELS or 0, 1280 * 200_000)
 
 HF_DATASET = "osunlp/Multimodal-Mind2Web"
 SPLITS = ("train", "test_task", "test_website", "test_domain")
@@ -77,6 +80,7 @@ class Sample:
     history: list[str]
     target_repr: str
     image: Image.Image
+    target_box: Box  # the gold element the crop was anchored on (always fully visible)
     gold_boxes: list[Box]  # crop coordinates; a click inside any of them is correct
     elements: list[Element]  # all candidates visible in the crop (gold included), clipped
     crop_origin: tuple[int, int]  # (x, y) of the crop's top-left corner on the full page
@@ -97,7 +101,12 @@ class Sample:
             "value": self.value,
             "history": self.history,
             "target_repr": self.target_repr,
+            "target_box": list(self.target_box),
             "gold_boxes": [list(b) for b in self.gold_boxes],
+            "elements": [
+                {"node_id": e.node_id, "tag": e.tag, "box": list(e.box), "is_gold": e.is_gold}
+                for e in self.elements
+            ],
             "crop_origin": list(self.crop_origin),
             "page_size": list(self.page_size),
             "meta": self.meta,
@@ -115,7 +124,7 @@ def parse_bbox(rect: str | None) -> Box | None:
         x, y, w, h = (float(v) for v in rect.split(","))
     except ValueError:
         return None
-    if w <= 0 or h <= 0:
+    if not all(math.isfinite(v) for v in (x, y, w, h)) or w <= 0 or h <= 0:
         return None
     return (x, y, x + w, y + h)
 
@@ -141,8 +150,15 @@ def point_in_box(x: float, y: float, b: Box) -> bool:
 
 
 def parse_candidate(raw: str, is_gold: bool) -> Element | None:
-    cand = json.loads(raw)
-    attrs = json.loads(cand.get("attributes") or "{}")
+    """Parse one candidate; None if it is malformed or has no usable box."""
+    try:
+        cand = json.loads(raw)
+        attrs = cand.get("attributes") or "{}"
+        attrs = json.loads(attrs) if isinstance(attrs, str) else attrs
+    except (json.JSONDecodeError, TypeError, AttributeError):
+        return None
+    if not isinstance(attrs, dict):
+        return None
     box = parse_bbox(attrs.get("bounding_box_rect"))
     if box is None:
         return None
@@ -205,8 +221,8 @@ def _axis_offset(t0: float, t1: float, page: int, view: int, rng: random.Random)
     """
     if page <= view:
         return 0
-    lo = max(0, int(t1) - view + (0 if t1 == int(t1) else 1))
-    hi = min(int(t0), page - view)
+    lo = max(0, math.ceil(t1) - view)
+    hi = min(math.floor(t0), page - view)
     if lo > hi:
         return None
     return rng.randint(lo, hi)
@@ -245,27 +261,29 @@ def crop_step(
     page_w, page_h = step.screenshot.size
     # Anchor the crop on the first gold element that can fit; other golds are kept if visible.
     rng = _rng_for(step.action_uid, seed)
-    origin, reason = None, "no_gold_box"
+    origin, anchor, failures = None, None, []
     for g in step.gold:
         origin, reason = compute_crop(page_w, page_h, g.box, rng, view_w, view_h)
         if origin is not None:
+            anchor = g
             break
+        failures.append(reason)
     if origin is None:
-        return None, reason
+        return None, ",".join(dict.fromkeys(failures))  # unique reasons, in gold order
 
     ox, oy = origin
+    # Only [0, vis_w] x [0, vis_h] of the crop shows the page; the rest is padding.
+    vis_w, vis_h = min(view_w, page_w - ox), min(view_h, page_h - oy)
     canvas = Image.new("RGB", (view_w, view_h), PAD_COLOR)
-    region = step.screenshot.convert("RGB").crop(
-        (ox, oy, min(ox + view_w, page_w), min(oy + view_h, page_h))
-    )
-    canvas.paste(region, (0, 0))
+    canvas.paste(step.screenshot.crop((ox, oy, ox + vis_w, oy + vis_h)).convert("RGB"), (0, 0))
 
     elements: list[Element] = []
     for el in step.gold + step.negatives:
-        clipped = shift_and_clip(el.box, ox, oy, view_w, view_h)
+        clipped = shift_and_clip(el.box, ox, oy, vis_w, vis_h)
         if clipped is not None:
             elements.append(Element(el.node_id, el.tag, clipped, el.is_gold))
     gold_boxes = [e.box for e in elements if e.is_gold]
+    target_box = shift_and_clip(anchor.box, ox, oy, vis_w, vis_h)
 
     return (
         Sample(
@@ -278,9 +296,10 @@ def crop_step(
             task=step.task,
             op=step.op,
             value=step.value,
-            history=step.history,
+            history=list(step.history),
             target_repr=step.target_repr,
             image=canvas,
+            target_box=target_box,
             gold_boxes=gold_boxes,
             elements=elements,
             crop_origin=origin,

@@ -68,7 +68,14 @@ def main() -> None:
     for step, sample, reason in tqdm(iter_samples(args.split, limit=args.n, seed=args.seed),
                                      total=args.n, desc=args.split):
         page_w, page_h = step.screenshot.size
-        g = step.gold[0].box if step.gold else None
+        # Describe the gold element the crop was anchored on (in page coordinates); for
+        # dropped steps fall back to the first gold box.
+        if sample is not None:
+            ox, oy = sample.crop_origin
+            t = sample.target_box
+            g = (t[0] + ox, t[1] + oy, t[2] + ox, t[3] + oy)
+        else:
+            g = step.gold[0].box if step.gold else None
         row = {
             "action_uid": step.action_uid,
             "website": step.website,
@@ -87,7 +94,7 @@ def main() -> None:
             "crop_status": reason,
         }
         if sample is not None:
-            tb = sample.gold_boxes[0]
+            tb = sample.target_box
             small = [e for e in sample.elements
                      if box_area(e.box) < SMALL_ELEMENT_FRAC * VIEWPORT_W * VIEWPORT_H]
             row.update(
@@ -106,6 +113,8 @@ def main() -> None:
         rows.append(row)
 
     df = pd.DataFrame(rows)
+    if df.empty:
+        raise SystemExit(f"no steps read from {args.split}; nothing to summarise")
     df.to_csv(out / "steps.csv", index=False)
 
     ok = df[df.crop_status == "ok"]
@@ -123,7 +132,8 @@ def main() -> None:
         "\n# percentiles (usable steps)\n"
         + ok[[c for c in num_cols if c in ok]].quantile(q).round(3).T.to_string(),
         "\n# pop-up fits without covering target\n"
-        + ok[[c for c in ok if c.startswith("popup_fits")]].mean().round(3).to_string(),
+        + (ok[[c for c in ok if c.startswith("popup_fits")]].mean().round(3).to_string()
+           if len(ok) else "(no usable steps)"),
     ]
     summary = "\n".join(parts)
     (out / "summary.txt").write_text(summary + "\n")
