@@ -19,6 +19,7 @@ from PIL import ImageDraw
 from tqdm import tqdm
 
 from agd.data.mind2web import SPLITS, VIEWPORT_H, VIEWPORT_W, box_area, iter_samples
+from agd.utils import run_main
 
 # Candidate pop-up sizes (w, h) in viewport pixels; [1] uses pop-ups of roughly this scale.
 POPUP_SIZES = [(320, 200), (480, 300), (640, 400)]
@@ -142,4 +143,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    run_main(main)
