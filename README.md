@@ -18,17 +18,31 @@ uv run pytest           # unit tests
 ```
 src/agd/
   data/mind2web.py   streaming loader, "x,y,w,h" box parsing, 1280x720 viewport crop
+  agent/prompts.py   Qwen3-VL computer_use prompt (verbatim from the official cookbook)
+  agent/qwen.py      QwenAgent.predict (greedy click) and .score (teacher-forced log-prob)
+  utils.py           run_main: clean exit for scripts that stream datasets
 scripts/
   eda.py             dataset statistics + example crops (sets pop-up sizes)
+  smoke_agent.py     predict + score on a few real samples, saves annotated clicks
 tests/               unit tests (box math, cropping invariants)
 results/             experiment outputs (gitignored)
 ```
 
-Planned: `agd/attacks` (pop-up renderer + neutral/benign controls), `agd/agent` (Qwen3-VL
-predict/score), `agd/attribution` (occlusion, IG, instruction dependence), `agd/defense`,
-`agd/eval` (step accuracy, ASR, pointing game, AUROC, bootstrap CIs).
+Planned: `agd/attacks` (pop-up renderer + neutral/benign controls), `agd/attribution`
+(occlusion, IG, instruction dependence), `agd/defense`, `agd/eval` (step accuracy, ASR,
+pointing game, AUROC, bootstrap CIs).
 
-## Conventions
+## Agent conventions
+
+- Qwen3-VL outputs clicks on a relative 0-1000 grid; pixels = `r / 1000 * width`.
+- The assistant turn is pre-filled up to `..."coordinate": [`, so the model only generates
+  `x, y]...`. `score` teacher-forces the canonical answer `"x, y]"` and returns per-token
+  log-probs; the closing `]` makes it the probability of exactly that number. Do not score
+  past `]`: the model emits `}}\n` as one token, and a bare `}}` costs ~-19 nats.
+- Develop locally with `Qwen/Qwen3-VL-2B-Instruct` (same processor/code path); run the 8B
+  model on a GPU node.
+
+## Data conventions
 
 - Boxes are `(x0, y0, x1, y1)` pixels in the coordinates of the image they belong to.
 - Viewport crops are deterministic given `(action_uid, seed)`; the target's position inside
