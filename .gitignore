@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Experiment outputs, caches, and data (never commit these)
+results/
+data_cache/
+hf_cache/
+*.parquet
+*.pt
+*.safetensors
+wandb/
+
+# Cluster logs
+slurm-*.out
+logs/
+
+# OS / editors
+.DS_Store
+.vscode/
+.idea/
+.ipynb_checkpoints/
