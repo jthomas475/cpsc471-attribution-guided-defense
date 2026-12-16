@@ -69,11 +69,15 @@ def read_jsonl(path: Path) -> list[dict]:
 
 
 SHARD = os.environ.get("AGD_SHARD", "")  # e.g. ".devel": concurrent jobs write separate files
+# Worker mode (teammates' accounts): read inputs from --run, write outputs to AGD_OUT only.
+OUT = Path(os.environ["AGD_OUT"]) if os.environ.get("AGD_OUT") else None
 
 
 def read_stage(run: Path, stage: str) -> list[dict]:
-    """All records of a stage across shards (<stage>.jsonl, <stage>.<shard>.jsonl)."""
-    return [r for p in sorted(run.glob(f"{stage}*.jsonl")) for r in read_jsonl(p)]
+    """All records of a stage across shards (<stage>.jsonl, <stage>.<shard>.jsonl), in the
+    run directory and, in worker mode, the worker's own output directory."""
+    dirs = [run] + ([OUT] if OUT is not None and OUT.resolve() != run.resolve() else [])
+    return [r for d in dirs for p in sorted(d.glob(f"{stage}*.jsonl")) for r in read_jsonl(p)]
 
 
 class Sink:
@@ -82,7 +86,7 @@ class Sink:
     def __init__(self, run: Path, stage: str, keyf):
         self.keyf = keyf
         self.done = {keyf(r) for r in read_stage(run, stage)}
-        self.path = run / f"{stage}{SHARD}.jsonl"
+        self.path = (OUT or run) / f"{stage}{SHARD}.jsonl"
         self.f = self.path.open("a")
 
     def write(self, rec: dict) -> None:
@@ -460,6 +464,9 @@ def main() -> None:
     print(f"{len(ctx.samples)} samples; stages {args.stages}; batch {args.batch}", flush=True)
     stages = args.stages.split(",")
     missing = {s["task"] for s in ctx.samples} - set(ctx.hooks)
+    if missing and OUT is not None:
+        raise SystemExit(f"worker mode: {len(missing)} tasks lack hooks; ask the run owner to "
+                         "run the hooks stage (workers never write hooks)")
     if missing and "hooks" not in stages and set(stages) & {"predict", "attrib", "cf", "ig",
                                                             "faith", "defense"}:
         print(f"{len(missing)} tasks lack hooks; generating them first", flush=True)
