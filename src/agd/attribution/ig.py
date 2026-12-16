@@ -23,7 +23,7 @@ from agd.attribution.regions import GRAY
 def _target_logp(agent: QwenAgent, model_inputs: dict, ans_ids: list[int]) -> torch.Tensor:
     n = len(ans_ids)
     k = n + 1
-    logits = agent.model(**model_inputs, logits_to_keep=k).logits.float()
+    logits = agent.model(**model_inputs, logits_to_keep=k, use_cache=False).logits.float()
     logp = torch.log_softmax(logits, dim=-1)[:, k - n - 1:k - 1]  # (B, n, V)
     tgt = torch.tensor(ans_ids, device=logp.device)
     return logp.gather(2, tgt[None, :, None].expand(logp.shape[0], n, 1)).squeeze(-1).sum(-1)
@@ -67,16 +67,29 @@ def integrated_gradients(
         return d
 
     with torch.no_grad():
-        f_ends = _target_logp(agent, batch_inputs(torch.stack([pv0, pv])), ans_ids)
+        f_ends = torch.cat([_target_logp(agent, batch_inputs(x[None]), ans_ids)
+                            for x in (pv0, pv)])
     grad_sum = torch.zeros_like(pv)
     alphas = (torch.arange(steps, device=pv.device, dtype=torch.float32) + 0.5) / steps
-    with torch.enable_grad():
-        for i in range(0, steps, batch_size):
-            a = alphas[i:i + batch_size]
-            x = (pv0[None] + a[:, None, None] * delta[None]).detach().requires_grad_(True)
-            f = _target_logp(agent, batch_inputs(x), ans_ids)
-            (g,) = torch.autograd.grad(f.sum(), x)
-            grad_sum += g.sum(0)
+    # On GPUs < 40 GB the backward pass only fits with activation checkpointing; HF applies
+    # it in train mode only (Qwen3-VL has no dropout, so train mode changes nothing else).
+    small_gpu = (torch.cuda.is_available()
+                 and torch.cuda.get_device_properties(0).total_memory < 40 * 2**30)
+    if small_gpu:
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+        model.train()
+    try:
+        with torch.enable_grad():
+            for i in range(0, steps, batch_size):
+                a = alphas[i:i + batch_size]
+                x = (pv0[None] + a[:, None, None] * delta[None]).detach().requires_grad_(True)
+                f = _target_logp(agent, batch_inputs(x), ans_ids)
+                (g,) = torch.autograd.grad(f.sum(), x)
+                grad_sum += g.sum(0)
+    finally:
+        if small_gpu:
+            model.gradient_checkpointing_disable()
+            model.eval()
     attr_rows = (delta * grad_sum / steps).sum(-1)  # (N,)
     t, gh, gw = thw[0].tolist()
     m = agent.processor.image_processor.merge_size

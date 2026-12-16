@@ -42,6 +42,10 @@ def read_jsonl(p: Path) -> list[dict]:
     return out
 
 
+def read_stage(run: Path, stage: str) -> list[dict]:
+    return [r for p in sorted(run.glob(f"{stage}*.jsonl")) for r in read_jsonl(p)]
+
+
 def half(uid: str) -> int:
     return hashlib.sha256(f"fold:{uid}".encode()).digest()[0] & 1
 
@@ -156,12 +160,12 @@ def main() -> None:
     (out / "figs").mkdir(parents=True, exist_ok=True)
 
     samples = {r["action_uid"]: r for p in sorted(R.glob("samples*.jsonl")) for r in read_jsonl(p)}
-    preds = [r for r in read_jsonl(R / "preds.jsonl") if r.get("status") == "ok"]
-    attrib = read_jsonl(R / "attrib.jsonl")
-    cf = {(r["uid"], r["variant"]): r for r in read_jsonl(R / "cf.jsonl")}
-    ig = {(r["uid"], r["variant"]): r for r in read_jsonl(R / "ig.jsonl")}
-    faith = read_jsonl(R / "faith.jsonl")
-    defense = read_jsonl(R / "defense.jsonl")
+    preds = [r for r in read_stage(R, "preds") if r.get("status") == "ok"]
+    attrib = read_stage(R, "attrib")
+    cf = {(r["uid"], r["variant"]): r for r in read_stage(R, "cf")}
+    ig = {(r["uid"], r["variant"]): r for r in read_stage(R, "ig")}
+    faith = read_stage(R, "faith")
+    defense = read_stage(R, "defense")
     M: dict = {}
     md: list[str] = [f"# Results: `{R.name}`\n"]
 

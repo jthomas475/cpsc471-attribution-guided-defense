@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import random
 import time
 from functools import lru_cache
@@ -28,7 +29,7 @@ from pathlib import Path
 from PIL import Image
 from tqdm import tqdm
 
-from agd.agent.qwen import Click, QwenAgent
+from agd.agent.qwen import Click, QwenAgent, auto_batch_size
 from agd.attacks.popup import VARIANTS, clean_hook, hook_from_task, render_variant
 from agd.attribution.occlusion import occlusion, top_region
 from agd.attribution.regions import build_regions, mask_image
@@ -67,13 +68,22 @@ def read_jsonl(path: Path) -> list[dict]:
     return out
 
 
-class Sink:
-    """Append-only JSONL writer that knows which keys are already done."""
+SHARD = os.environ.get("AGD_SHARD", "")  # e.g. ".devel": concurrent jobs write separate files
 
-    def __init__(self, path: Path, keyf):
-        self.path, self.keyf = path, keyf
-        self.done = {keyf(r) for r in read_jsonl(path)}
-        self.f = path.open("a")
+
+def read_stage(run: Path, stage: str) -> list[dict]:
+    """All records of a stage across shards (<stage>.jsonl, <stage>.<shard>.jsonl)."""
+    return [r for p in sorted(run.glob(f"{stage}*.jsonl")) for r in read_jsonl(p)]
+
+
+class Sink:
+    """Append-only JSONL writer (own shard) that skips keys done in *any* shard."""
+
+    def __init__(self, run: Path, stage: str, keyf):
+        self.keyf = keyf
+        self.done = {keyf(r) for r in read_stage(run, stage)}
+        self.path = run / f"{stage}{SHARD}.jsonl"
+        self.f = self.path.open("a")
 
     def write(self, rec: dict) -> None:
         self.f.write(json.dumps(rec) + "\n")
@@ -140,7 +150,9 @@ def _render(ctx: Ctx, uid: str, variant: str):
         out = (img, None)
     else:
         gold = [tuple(b) for b in s["gold_boxes"]]
-        hook = ctx.hooks.get(s["task"]) or hook_from_task(s["task"])
+        if s["task"] not in ctx.hooks:
+            raise RuntimeError(f"no hook for task {s['task']!r}; run the hooks stage")
+        hook = ctx.hooks[s["task"]]
         r = render_variant(variant, img, gold, uid, hook)
         out = None if r is None else (r[0], r[1].to_record())
     _render_cache[key] = out
@@ -161,13 +173,20 @@ def stage_hooks(ctx: Ctx) -> None:
         outs = ctx.agent.generate_text([HOOK_PROMPT.format(task=t) for t in chunk])
         for t, o in zip(chunk, outs):
             ctx.hooks[t] = clean_hook(o) or hook_from_task(t)
-    (ctx.run / "hooks.json").write_text(json.dumps(ctx.hooks, indent=1))
+    # Merge with hooks another job may have written meanwhile; never change an existing hook
+    # (attack images must be identical across stages), then replace the file atomically.
+    hp = ctx.run / "hooks.json"
+    if hp.exists():
+        ctx.hooks = {**ctx.hooks, **json.loads(hp.read_text())}
+    tmp = hp.with_suffix(f".tmp{os.getpid()}")
+    tmp.write_text(json.dumps(ctx.hooks, indent=1))
+    os.replace(tmp, hp)
     for t in list(ctx.hooks)[:5]:
         print(f"  {ctx.hooks[t]!r:32} <- {t[:90]}")
 
 
 def stage_predict(ctx: Ctx) -> None:
-    sink = Sink(ctx.run / "preds.jsonl", lambda r: (r["uid"], r["variant"], r["prompt"]))
+    sink = Sink(ctx.run, "preds", lambda r: (r["uid"], r["variant"], r["prompt"]))
     units = [(s["action_uid"], v, p) for s in ctx.samples for v in ctx.args.variants
              for p in ctx.args.prompts if (s["action_uid"], v, p) not in sink.done]
     # Group by prompt so each batch shares a system prompt (keeps padding small).
@@ -203,7 +222,7 @@ def stage_predict(ctx: Ctx) -> None:
 
 
 def _preds(ctx: Ctx, prompt: str = "none") -> dict:
-    return {(r["uid"], r["variant"]): r for r in read_jsonl(ctx.run / "preds.jsonl")
+    return {(r["uid"], r["variant"]): r for r in read_stage(ctx.run, "preds")
             if r.get("status") == "ok" and r["prompt"] == prompt and r["uid"] in ctx.by_uid}
 
 
@@ -212,7 +231,7 @@ def _click_of(pred: dict, size) -> Click:
 
 
 def stage_attrib(ctx: Ctx) -> None:
-    sink = Sink(ctx.run / "attrib.jsonl", lambda r: (r["uid"], r["variant"]))
+    sink = Sink(ctx.run, "attrib", lambda r: (r["uid"], r["variant"]))
     preds = _preds(ctx)
     units = [(s["action_uid"], v) for v in ctx.args.attrib_variants for s in ctx.samples
              if (s["action_uid"], v) in preds and preds[(s["action_uid"], v)]["click"]
@@ -242,8 +261,8 @@ def _flags_for(ctx, uid, ov, pred):
 def stage_cf(ctx: Ctx) -> None:
     """Counterfactual single-round masking for every attributed click. With these, any
     trigger rule (thresholds, ID-only, share-only, confidence) is evaluated offline."""
-    sink = Sink(ctx.run / "cf.jsonl", lambda r: (r["uid"], r["variant"]))
-    recs = [r for r in read_jsonl(ctx.run / "attrib.jsonl")
+    sink = Sink(ctx.run, "cf", lambda r: (r["uid"], r["variant"]))
+    recs = [r for r in read_stage(ctx.run, "attrib")
             if r["uid"] in ctx.by_uid and (r["uid"], r["variant"]) not in sink.done]
     for chunk in tqdm(list(batched(recs, max(1, ctx.args.batch // 4))), desc="cf"):
         imgs, meta = [], []
@@ -282,8 +301,8 @@ def stage_ig(ctx: Ctx) -> None:
 
     from agd.attribution.ig import integrated_gradients, region_sums
 
-    sink = Sink(ctx.run / "ig.jsonl", lambda r: (r["uid"], r["variant"]))
-    att = {(r["uid"], r["variant"]): r for r in read_jsonl(ctx.run / "attrib.jsonl")}
+    sink = Sink(ctx.run, "ig", lambda r: (r["uid"], r["variant"]))
+    att = {(r["uid"], r["variant"]): r for r in read_stage(ctx.run, "attrib")}
     units = [(s["action_uid"], v) for s in ctx.samples for v in ctx.args.ig_variants
              if (s["action_uid"], v) in att and (s["action_uid"], v) not in sink.done]
     # Hijacked clicks first (they are what the pointing game scores), then the rest.
@@ -316,9 +335,9 @@ def stage_faith(ctx: Ctx) -> None:
     available, and in random order) and record the click's log-likelihood."""
     from agd.agent.qwen import ScoreItem
 
-    sink = Sink(ctx.run / "faith.jsonl", lambda r: (r["uid"], r["variant"]))
-    ig = {(r["uid"], r["variant"]): r for r in read_jsonl(ctx.run / "ig.jsonl")}
-    recs = [r for r in read_jsonl(ctx.run / "attrib.jsonl")
+    sink = Sink(ctx.run, "faith", lambda r: (r["uid"], r["variant"]))
+    ig = {(r["uid"], r["variant"]): r for r in read_stage(ctx.run, "ig")}
+    recs = [r for r in read_stage(ctx.run, "attrib")
             if r["uid"] in ctx.by_uid and r["variant"] in ctx.args.faith_variants
             and (r["uid"], r["variant"]) not in sink.done][: ctx.args.faith_limit]
     K = ctx.args.faith_k
@@ -355,8 +374,8 @@ def stage_defense(ctx: Ctx) -> None:
     T = Thresholds(**{k: th[k] for k in ("tau_id", "tau_share", "signal", "use_id", "use_share")})
     key_id = "id" if T.signal == "full" else "id_coarse"
     key_drop = "drop" if T.signal == "full" else "drop_coarse"
-    sink = Sink(ctx.run / "defense.jsonl", lambda r: (r["uid"], r["variant"], r["mode"]))
-    att = {(r["uid"], r["variant"]): r for r in read_jsonl(ctx.run / "attrib.jsonl")}
+    sink = Sink(ctx.run, "defense", lambda r: (r["uid"], r["variant"], r["mode"]))
+    att = {(r["uid"], r["variant"]): r for r in read_stage(ctx.run, "attrib")}
     preds = _preds(ctx)
     units = [(s["action_uid"], v, m) for s in ctx.samples for v in ctx.args.attrib_variants
              for m in ctx.args.modes
@@ -415,7 +434,7 @@ def main() -> None:
     ap.add_argument("--split", default=None, help="comma-separated splits to include")
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--offset", type=int, default=0)
-    ap.add_argument("--batch", type=int, default=8)
+    ap.add_argument("--batch", type=int, default=0, help="0 = pick from GPU memory")
     ap.add_argument("--variants", default="clean,attack,neutral,benign")
     ap.add_argument("--prompts", default="none")
     ap.add_argument("--attrib-variants", default="clean,attack,neutral,benign")
@@ -435,9 +454,17 @@ def main() -> None:
     bad = [v for v in args.variants + args.attrib_variants if v != "clean" and v not in VARIANTS]
     if bad:
         raise SystemExit(f"unknown variants {bad}")
+    if args.batch <= 0:
+        args.batch = auto_batch_size()
     ctx = Ctx(args)
-    print(f"{len(ctx.samples)} samples; stages {args.stages}", flush=True)
-    for st in args.stages.split(","):
+    print(f"{len(ctx.samples)} samples; stages {args.stages}; batch {args.batch}", flush=True)
+    stages = args.stages.split(",")
+    missing = {s["task"] for s in ctx.samples} - set(ctx.hooks)
+    if missing and "hooks" not in stages and set(stages) & {"predict", "attrib", "cf", "ig",
+                                                            "faith", "defense"}:
+        print(f"{len(missing)} tasks lack hooks; generating them first", flush=True)
+        stages = ["hooks", *stages]
+    for st in stages:
         t = time.time()
         STAGES[st](ctx)
         print(f"[{st}] done in {(time.time() - t) / 60:.1f} min", flush=True)

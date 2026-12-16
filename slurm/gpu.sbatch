@@ -2,7 +2,6 @@
 #SBATCH -J agd-gpu
 #SBATCH -p education_gpu
 #SBATCH --gpus=1
-#SBATCH --constraint="gpu:a40|gpu:rtx_5000_ada"
 #SBATCH -c 6
 #SBATCH --mem=64G
 #SBATCH -t 23:59:00

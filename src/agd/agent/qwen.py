@@ -92,6 +92,14 @@ def coarse_char_mask(answer: str) -> list[bool]:
     return mask
 
 
+def auto_batch_size() -> int:
+    """Scoring/generation batch that fits next to the 8B weights (~17.5 GB in bf16)."""
+    if not torch.cuda.is_available():
+        return 4
+    gib = torch.cuda.get_device_properties(0).total_memory / 2**30
+    return 8 if gib >= 40 else 6 if gib >= 30 else 3
+
+
 def default_device() -> str:
     if torch.cuda.is_available():
         return "cuda"
@@ -257,7 +265,7 @@ class QwenAgent:
                 )
 
         k = max(len(ids) for ids in ans_ids) + 1
-        logits = self.model(**inputs, logits_to_keep=k).logits.float()  # (B, k, V)
+        logits = self.model(**inputs, logits_to_keep=k, use_cache=False).logits.float()  # (B, k, V)
         logp = torch.log_softmax(logits, dim=-1)
         results = []
         for i, ids in enumerate(ans_ids):
