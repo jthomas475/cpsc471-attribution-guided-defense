@@ -335,8 +335,14 @@ prompts on ASR.
 
 \IfFileExists{gen/tab_online.tex}{\input{gen/tab_online.tex}
 
-The online version (Table~\ref{tab:online}) attributes the click, masks, re-asks, and repeats
-once more if the new click still triggers. \todo{online text}}{}
+\paragraph{Online, two rounds.}
+Table~\ref{tab:online} runs the deployed procedure on \num{nOnline} test steps: attribute the
+click, mask and re-ask if the trigger fires, then attribute the new click and mask once more if
+it still fires. It reproduces the offline result. ASR falls from \num{asrOnlineNone}\% to
+\num{asrOnline}\% (random masking: \num{asrOnlineRandom}\%), step accuracy under attack rises
+from 8.8\% to \num{accOnlineAttack}\%, and clean accuracy falls from \num{accOnlineNoneClean}\%
+to \num{accOnlineClean}\%. The second round rarely fires, so it adds little over one round.
+On attacked steps the defense costs about \num{passesOnline} forward passes in total.}{}
 
 \paragraph{Overhead.}
 A prediction takes \num{tPredict}\,s on one GPU; occlusion plus the two instruction-dependence

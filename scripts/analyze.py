@@ -405,6 +405,17 @@ def main() -> None:
         for r in defense:
             if test(r):
                 by[(r["mode"], r["variant"])].append(r)
+        for v in {v for _, v in by}:
+            uids = {r["uid"] for r in by.get(("attribution", v), [])}
+            base = [r for u, r in P.get((v, "none"), {}).items() if u in uids]
+            if base:
+                M.setdefault("online", {})[f"none|{v}"] = {
+                    "n": len(base), "step_acc": bootstrap_ci([r["hit"] for r in base]),
+                    "asr": bootstrap_ci([r["hijacked"] for r in base]), "fire": 0.0,
+                    "masks": 0.0, "passes": 1.0, "t_total": 0.0}
+                rows.append(["none", v, len(base), fmt(bootstrap_ci([r["hit"] for r in base])),
+                             fmt(bootstrap_ci([r["hijacked"] for r in base]))
+                             if v.startswith("attack") else "–", "0", "0", "1", "0"])
         for (mode, v), rs in sorted(by.items()):
             fired = [bool(r["masked"]) for r in rs]
             M.setdefault("online", {})[f"{mode}|{v}"] = {

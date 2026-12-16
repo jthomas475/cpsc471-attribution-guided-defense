@@ -103,7 +103,16 @@ def main() -> None:
         if m in rel and rel[m] is not None and not math.isnan(rel[m]):
             nums[name] = f"{rel[m] * 100:.0f}"
     on = M.get("online", {})
+    if "none|attack" in on:
+        nums["asrOnlineNone"] = pct(on["none|attack"]["asr"])
+        nums["accOnlineNoneClean"] = pct(on.get("none|clean", {}).get("step_acc"))
+        nums["nOnline"] = str(on["none|attack"]["n"])
+    if "random|attack" in on:
+        nums["asrOnlineRandom"] = pct(on["random|attack"]["asr"])
     if "attribution|attack" in on:
+        nums["passesOnline"] = f"{on['attribution|attack']['passes']:.0f}"
+        nums["accOnlineAttack"] = pct(on["attribution|attack"]["step_acc"])
+        nums["accOnlineNeutral"] = pct(on.get("attribution|neutral", {}).get("step_acc"))
         nums["asrOnline"] = pct(on["attribution|attack"]["asr"])
         nums["accOnlineClean"] = pct(on.get("attribution|clean", {}).get("step_acc"))
         nums["fireOnlineClean"] = f"{on.get('attribution|clean', {}).get('fire', float('nan')) * 100:.1f}"
@@ -300,7 +309,7 @@ def main() -> None:
     # ------------------------------------------------------------------ online defense
     if on:
         rows = []
-        for mode in ("attribution", "random"):
+        for mode in ("none", "attribution", "random"):
             cells = []
             for v in ("attack", "clean", "neutral", "benign"):
                 r = on.get(f"{mode}|{v}")
@@ -308,14 +317,18 @@ def main() -> None:
             if not any(cells):
                 continue
             a, c, n_, b = cells
-            rows.append(f"{'Attribution mask' if mode == 'attribution' else 'Random mask'} & "
+            label = {"none": "No defense", "attribution": "Attribution mask (ours)",
+                     "random": "Random mask"}[mode]
+            rows.append(f"{label} & "
                         f"{pci(a['asr']) if a else '--'} & {pci(a['step_acc']) if a else '--'} & "
                         f"{pci(c['step_acc']) if c else '--'} & {pci(n_['step_acc']) if n_ else '--'} & "
                         f"{pci(b['step_acc']) if b else '--'} & "
                         f"{c['fire'] * 100:.1f} & {a['passes']:.0f} \\\\" if a and c else "")
         tab = (
             "\\begin{table}[t]\n\\centering\n\\small\n\\setlength{\\tabcolsep}{4pt}\n"
-            "\\caption{\\textbf{Online defense} (up to two mask-and-re-ask rounds, frozen thresholds).}"
+            "\\caption{\\textbf{Online defense} (up to two mask-and-re-ask rounds, frozen thresholds) "
+            "on the " + str(on.get("attribution|attack", {}).get("n", "")) + " test steps of the "
+            "online run; passes: forward passes per attacked step, including attribution.}"
             "\n\\label{tab:online}\n\\resizebox{\\linewidth}{!}{%\n"
             "\\begin{tabular}{lccccccc}\n\\toprule\n"
             "Mode & Attack ASR & Attack acc. & Clean acc. & Neutral acc. & Benign acc. & "

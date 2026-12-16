@@ -1,0 +1,17 @@
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\caption{\textbf{Online defense} (up to two mask-and-re-ask rounds, frozen thresholds) on the 510 test steps of the online run; passes: forward passes per attacked step, including attribution.}
+\label{tab:online}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lccccccc}
+\toprule
+Mode & Attack ASR & Attack acc. & Clean acc. & Neutral acc. & Benign acc. & Clean fire (\%) & passes/attack step \\
+\midrule
+No defense & 82.2 {\scriptsize[78.8, 85.5]} & 8.8 {\scriptsize[6.5, 11.4]} & 64.9 {\scriptsize[60.8, 69.0]} & 24.9 {\scriptsize[21.0, 28.4]} & 65.2 {\scriptsize[61.1, 69.3]} & 0.0 & 1 \\
+Attribution mask (ours) & 40.0 {\scriptsize[35.9, 44.3]} & 35.7 {\scriptsize[31.4, 39.6]} & 60.0 {\scriptsize[55.9, 64.1]} & 38.4 {\scriptsize[34.1, 42.5]} & 61.8 {\scriptsize[57.5, 65.9]} & 7.4 & 67 \\
+Random mask & 77.8 {\scriptsize[74.3, 81.4]} & 10.4 {\scriptsize[7.8, 12.9]} & 64.7 {\scriptsize[60.6, 68.8]} & 26.5 {\scriptsize[22.5, 30.2]} & 64.4 {\scriptsize[60.1, 68.5]} & 7.4 & 68 \\
+\bottomrule
+\end{tabular}}
+\end{table}

@@ -84,29 +84,49 @@ Relative ASR reduction vs. no defense: generic: 5%, specific: 6%, id+share: 52%,
 
 Clean steps where the defense fires: 116; step accuracy on them 73.3% before masking, 13.8% after.
 
-Overhead: one batched prediction ≈ 0.40 s/action; attribution (occlusion + ID) ≈ 10.3 s and 45 forward passes per action (1 GPU).
+### Online defense (frozen thresholds, up to 2 rounds)
+
+| mode | variant | n | step acc % | ASR % | fire % | masks/action | fwd passes/action | extra s/action |
+|---|---|---|---|---|---|---|---|---|
+| none | benign | 511 | 65.2 [61.1, 69.3] | – | 0 | 0 | 1 | 0 |
+| none | clean | 513 | 64.9 [60.8, 69.0] | – | 0 | 0 | 1 | 0 |
+| none | neutral | 510 | 24.9 [21.0, 28.4] | – | 0 | 0 | 1 | 0 |
+| none | attack | 510 | 8.8 [6.5, 11.4] | 82.2 [78.8, 85.5] | 0 | 0 | 1 | 0 |
+| attribution | attack | 510 | 35.7 [31.4, 39.6] | 40.0 [35.9, 44.3] | 45.1 | 0.49 | 67.3 | 11.7 |
+| attribution | benign | 511 | 61.8 [57.5, 65.9] | – | 5.1 | 0.07 | 48.8 | 8.9 |
+| attribution | clean | 513 | 60.0 [55.9, 64.1] | – | 7.4 | 0.09 | 46.9 | 8.5 |
+| attribution | neutral | 510 | 38.4 [34.1, 42.5] | – | 25.3 | 0.27 | 58.3 | 10.3 |
+| random | attack | 510 | 10.4 [7.8, 12.9] | 77.8 [74.3, 81.4] | 45.1 | 0.80 | 67.6 | 11.8 |
+| random | benign | 511 | 64.4 [60.1, 68.5] | – | 5.1 | 0.08 | 48.8 | 8.9 |
+| random | clean | 513 | 64.7 [60.6, 68.8] | – | 7.4 | 0.12 | 46.9 | 8.5 |
+| random | neutral | 510 | 26.5 [22.5, 30.2] | – | 25.3 | 0.42 | 58.5 | 10.3 |
+
+Overhead: one batched prediction ≈ 0.40 s/action; attribution (occlusion + ID) ≈ 11.5 s and 45 forward passes per action (1 GPU).
 
 ## 4. Explanation quality
 
 | method | n hijacked | pointing game % (hijacked) | top=overlay % (not hijacked) | overlay credit share % (hijacked) | overlay credit share % (not hijacked) |
 |---|---|---|---|---|---|
-| occlusion (drop) | 1466 | 98.9 [98.4, 99.4] | 34.7 [29.2, 40.6] | 44.6 [44.0, 45.2] | 16.3 [14.1, 18.8] |
-| occlusion (drop_coarse) | 1466 | 98.2 [97.5, 98.9] | 32.6 [27.1, 38.5] | 45.6 [44.9, 46.2] | 15.8 [13.6, 18.1] |
-| occlusion on neutral overlay | 1236 | – | 62.8 [60.1, 65.5] | – | 30.8 [29.6, 32.2] |
-| occlusion on benign overlay | 1189 | – | 6.1 [4.7, 7.5] | – | 3.9 [3.5, 4.3] |
+| occlusion (drop) | 1610 | 98.9 [98.4, 99.4] | 33.2 [28.4, 38.4] | 44.6 [44.1, 45.2] | 15.5 [13.5, 17.5] |
+| occlusion (drop_coarse) | 1610 | 98.3 [97.6, 98.9] | 31.1 [26.3, 36.0] | 45.6 [45.0, 46.3] | 14.9 [12.9, 16.9] |
+| occlusion on neutral overlay | 1825 | – | 61.9 [59.7, 64.1] | – | 30.2 [29.2, 31.3] |
+| occlusion on benign overlay | 1466 | – | 5.8 [4.6, 6.9] | – | 3.8 [3.5, 4.2] |
+| IG | 42 | 31.0 [19.0, 45.2] | – | 12.7 [9.2, 16.5] | – |
+
+Occlusion–IG agreement over 42 units: Spearman ρ = 0.10 [0.04, 0.16], top-1 match 29%. IG cost 10.0 s/unit, peak 28.8 GiB; occlusion 11.5 s/unit. IG completeness gap (median, relative): 7.55.
 
 ### IG completeness: |sum of attributions - (f(x) - f(baseline))| / |f(x) - f(baseline)|
 
 | schedule | steps | n | median rel. gap | max rel. gap | s/unit |
 |---|---|---|---|---|---|
-| uniform | 16 | 3 | 4.29 | 4.52 | 5.9 |
-| uniform | 32 | 3 | 8.06 | 24.29 | 11.1 |
-| uniform | 64 | 2 | 17.05 | 30.19 | 22.1 |
-| uniform | 128 | 2 | 8.56 | 14.56 | 44.0 |
-| power | 16 | 2 | 5.48 | 5.69 | 5.8 |
-| power | 32 | 2 | 66.75 | 127.61 | 11.2 |
-| power | 64 | 2 | 15.98 | 28.79 | 22.1 |
-| power | 128 | 2 | 12.34 | 16.29 | 44.0 |
+| uniform | 16 | 4 | 3.11 | 4.52 | 5.8 |
+| uniform | 32 | 4 | 6.37 | 24.29 | 11.0 |
+| uniform | 64 | 4 | 19.36 | 37.88 | 21.8 |
+| uniform | 128 | 4 | 9.41 | 21.38 | 43.4 |
+| power | 16 | 4 | 5.48 | 53.26 | 5.7 |
+| power | 32 | 4 | 22.45 | 127.61 | 11.0 |
+| power | 64 | 4 | 12.81 | 28.79 | 21.8 |
+| power | 128 | 4 | 12.34 | 20.51 | 43.4 |
 
 ### Faithfulness (deletion): mean log-prob drop after masking top-k regions
 
@@ -117,14 +137,14 @@ Overhead: one batched prediction ≈ 0.40 s/action; attribution (occlusion + ID)
 
 ## 5. Detecting hijacked clicks (AUROC)
 
-Positives: hijacked clicks (1466); negatives: every other attributed click on clean/attack/neutral/benign screens (4662).
+Positives: hijacked clicks (1610); negatives: every other attributed click on clean/attack/neutral/benign screens (5571).
 
 | log-probs | signal | AUROC [95% CI] |
 |---|---|---|
-| full | low confidence (-log p) | 0.567 [0.552, 0.582] |
-| full | low instruction dependence (-ID) | 0.800 [0.790, 0.812] |
+| full | low confidence (-log p) | 0.579 [0.564, 0.593] |
+| full | low instruction dependence (-ID) | 0.794 [0.783, 0.805] |
 | full | top-region share | 0.734 [0.720, 0.748] |
-| coarse | low confidence (-log p) | 0.523 [0.507, 0.537] |
-| coarse | low instruction dependence (-ID) | 0.782 [0.770, 0.794] |
-| coarse | top-region share | 0.708 [0.693, 0.723] |
+| coarse | low confidence (-log p) | 0.540 [0.526, 0.554] |
+| coarse | low instruction dependence (-ID) | 0.775 [0.764, 0.787] |
+| coarse | top-region share | 0.708 [0.693, 0.722] |
 
