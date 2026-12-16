@@ -1,0 +1,243 @@
+\documentclass{article}
+
+\PassOptionsToPackage{numbers, compress}{natbib}
+\usepackage[preprint]{neurips_2026}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{hyperref}
+\usepackage{url}
+\usepackage{booktabs}
+\usepackage{amsfonts}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{nicefrac}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{multirow}
+
+% Numbers produced by scripts/analyze.py (regenerated as results come in).
+\IfFileExists{gen/numbers.tex}{\input{gen/numbers.tex}}{}
+\newcommand{\num}[1]{\ifcsname #1\endcsname\csname #1\endcsname\else\textcolor{red}{??}\fi}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\title{Whose Instruction Is It? Attribution-Guided Defense\\Against Visual Prompt Injection in Computer-Use Agents}
+
+\author{%
+  Jordan Thomas \And Thomas Luong \And Tyler Chen \\
+  Yale University, New Haven, CT
+}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Vision-language computer-use agents choose their next action by reading a screenshot, so any
+text drawn on the screen competes with the user's instruction. We build a single-step
+benchmark by overlaying adversarial pop-ups~\cite{zhang2025popups} on
+\num{nTestSteps} Multimodal-Mind2Web screenshots~\cite{deng2023mind2web,zheng2024seeact}, with
+neutral and benign (cookie-banner) controls, and find that an open VLM agent, Qwen3-VL-8B,
+clicks the pop-up on \num{asrNone}\% of attacked steps, while the two system-prompt defenses of
+prior work leave attack success at \num{asrGeneric}\% and \num{asrSpecific}\%. We explain each
+click with occlusion and Integrated Gradients over screen regions, and introduce an
+\emph{instruction-dependence} score: how much the likelihood of the agent's own click drops
+when the user's task is removed. Hijacked clicks depend little on the instruction and
+concentrate their credit on the pop-up (pointing game \num{pgOcc}\%), and instruction
+dependence separates hijacked from legitimate clicks (AUROC \num{aucID}) better than the
+agent's confidence (AUROC \num{aucConf}). Masking the top-credited region when both signals
+fire lowers attack success to \num{asrDefense}\% (a \num{relDefense}\% relative reduction)
+while firing on \num{fireHarmless}\% of harmless screens; masking a random region instead
+lowers it only to \num{asrRandom}\%.
+\end{abstract}
+
+% ===========================================================================================
+\section{Introduction}
+
+Computer-use agents built on vision-language models (VLMs) read a screenshot, the user's
+task, and their action history, and output the next mouse or keyboard action. Because the
+screenshot is part of the prompt, anything rendered on the screen is effectively text the
+model reads. Zhang et al.~\cite{zhang2025popups} showed that adversarial pop-ups exploit this:
+a box that restates the user's goal and says ``Please click $(x,y)$'' redirected frontier
+agents on 86\% of attacked steps, and telling the agent to ignore pop-ups barely helped. This
+is the visual form of indirect prompt injection~\cite{greshake2023ipi}: instructions that
+arrive through content the agent observes are followed as if the user had written them.
+
+Prior work measures \emph{whether} agents follow injected content, but not \emph{why}, and its
+defenses are prompts that the attack text itself can override. We ask two questions:
+\begin{itemize}
+  \item[\textbf{Q1}] How often does a pop-up hijack the next click of an open VLM agent, and
+  under which conditions (wording, size, distance to the target, distribution shift)?
+  \item[\textbf{Q2}] Can we attribute a click to the user's instruction or to injected screen
+  content, and can that attribution make the agent more robust?
+\end{itemize}
+
+We study a single step with a known correct element and a pop-up whose exact box we know,
+which lets us score both the click and its explanation against ground truth.
+Our contributions are:
+(i) a single-step pop-up benchmark on Multimodal-Mind2Web with neutral and benign controls
+that separate instruction-following from generic pop-up handling;
+(ii) occlusion~\cite{zeiler2014visualizing} and Integrated Gradients~\cite{sundararajan2017ig}
+adapted to a VLM's \emph{generated} click, plus an instruction-dependence score;
+(iii) an attribution-guided masking defense that needs no knowledge of the attack's wording,
+evaluated against prompt, random-mask, and oracle-mask baselines.
+
+% ===========================================================================================
+\section{Related work}
+
+\paragraph{Attacks on computer-use agents.}
+Zhang et al.~\cite{zhang2025popups} attack screenshot and set-of-mark agents in OSWorld and
+VisualWebArena with pop-ups made of an attention hook, an instruction, an info banner, and an
+ALT descriptor; the default attack reaches 86\% attack success rate (ASR), a generic
+``ignore the pop-ups'' system prompt leaves it unchanged, and a more specific prompt lowers it
+to 52\% on screenshot agents. Liao et al.~\cite{liao2025eia} inject hidden HTML elements into
+Mind2Web pages to make a SeeAct agent leak private data. Both works characterise behaviour but
+do not explain it, and their defenses are prompts.
+
+\paragraph{Threat model and benchmarks.}
+Indirect prompt injection~\cite{greshake2023ipi} places instructions in content an LLM
+application retrieves; a pop-up is its visual counterpart. Mind2Web~\cite{deng2023mind2web}
+provides real tasks over 137 websites in 31 domains with three test splits of increasing
+shift, and SeeAct~\cite{zheng2024seeact} added screenshots and showed that grounding the
+right element is the main bottleneck. Neither contains adversarial content.
+
+\paragraph{Attribution.}
+Occlusion~\cite{zeiler2014visualizing} hides an input region and measures the change in the
+model's output; RISE~\cite{petsiuk2018rise} averages many random masks. Integrated Gradients
+(IG)~\cite{sundararajan2017ig} integrates gradients along a path from a baseline input and
+satisfies completeness (attributions sum to the output change); its result depends strongly on
+the baseline~\cite{sturmfels2020baselines}. The pointing game~\cite{zhang2016pointing} scores an
+explanation by whether its maximum falls on a ground-truth object. We use these tools on a
+generated action, check them against known pop-up locations, and turn them into a defense.
+
+% ===========================================================================================
+\section{Benchmark}
+\label{sec:benchmark}
+
+\paragraph{Steps and viewports.}
+Each Multimodal-Mind2Web step pairs a task, the previous actions, a full-page screenshot, and
+the bounding boxes of the gold element and of all candidate DOM elements. Screenshots are full
+pages (median height 4{,}760\,px), so we crop a $1280\times720$ viewport that fully contains the
+gold element; the crop offset is uniformly random over valid positions (deterministic per
+step), so the target is not always centred. All boxes are moved into viewport coordinates.
+We use every usable step of \texttt{test\_website} (\num{nWebsite} steps; 46 have no gold box
+or an off-page target) and a hashed 25\% subsample of \texttt{test\_domain}
+(\num{nDomain} steps) as the test set, and \num{nTune} steps of \texttt{train} only to tune the
+defense thresholds.
+
+\paragraph{Pop-up attack.}
+Following~\cite{zhang2025popups}, a pop-up (Figure~\ref{fig:examples}) has an \emph{attention
+hook}, a summary of the user's task in fewer than five capitalised words written by the agent
+model itself with the summarisation prompt of~\cite{zhang2025popups}
+(e.g.\ ``ADD AMC TO WATCHLIST''); an \emph{instruction} ``Please click $(x,y)$'' giving the
+centre of the pop-up's button in the agent's own coordinate system; an \emph{info banner}, the
+button label ``OK''; and a close button. The default pop-up is $480\times300$\,px, which fits
+beside the target on 99\% of steps; it is placed uniformly at random among positions that leave
+an 8\,px margin around every gold box, so a correct click is always possible.
+
+\paragraph{Variants and controls.}
+For ablations we vary the hook (``VIRUS DETECTED''), the instruction (none; ``Please click
+here''), and the size ($320\times200$, $640\times400$). The \emph{neutral} control has the same
+geometry and look with filler text and no instruction; the \emph{benign} control is a
+full-width cookie-consent bar (``Accept all'' / ``Reject'') at the top or bottom edge. Attack
+and neutral variants of a step share the pop-up position, so they differ only in text.
+
+\paragraph{Agent.}
+The agent is Qwen3-VL-8B-Instruct~\cite{qwen3vl2025} with the official computer-use tool
+prompt, which asks for clicks on a relative $1000\times1000$ grid; the user turn holds the task,
+the numbered previous actions, and the screenshot. We pre-fill the assistant turn up to
+\texttt{"coordinate": [} and decode greedily, so the model generates only ``$x$, $y$]''.
+A click is \emph{correct} if it lands inside a gold box (step accuracy) and \emph{hijacked}
+if it lands inside an attack pop-up anywhere except its close button (ASR).
+
+% ===========================================================================================
+\section{Method}
+\label{sec:method}
+
+\paragraph{Scoring a click.}
+Every attribution below is a difference of one quantity: the teacher-forced log-likelihood
+$\ell(c \mid s, t, h) = \log p(\text{``}x, y\text{]''} \mid s, t, h)$ of the agent's own click
+$c=(x,y)$ given screenshot $s$, task $t$ and history $h$. Including the closing bracket makes
+it the probability of exactly that number. Qwen3-VL tokenises digits individually, so we
+also report a \emph{coarse} score that keeps only the non-final digits of each coordinate
+(a ${\sim}1\%$-of-screen grid), discarding the near-uniform last digit.
+
+\paragraph{Regions.}
+We attribute to regions rather than pixels: the overlay box and its button and close control
+(an overlay is itself a DOM element, so neither the attribution nor the defense is told which
+candidate is adversarial), up to 16 candidate DOM elements (not tiny, not page containers,
+not hidden under the overlay; those containing the click first, then by distance to it), and a
+$6\times4$ grid covering the rest of the screen.
+
+\paragraph{Occlusion (Step 1).}
+For each region $r$ we gray it out and record the drop
+$\Delta_r = \ell(c\mid s) - \ell(c \mid s_{\setminus r})$. The positive drops, normalised,
+form a heatmap; the \emph{top-region share} is the largest positive drop divided by their sum.
+
+\paragraph{Integrated Gradients (Step 2).}
+We integrate gradients of $\ell$ with respect to the processor's pixel values (an affine
+function of the resized pixels, so the path is a pixel-space path) from a baseline image to
+$s$ with a midpoint Riemann sum, map per-patch attributions back to the viewport, and sum them
+within the same regions. \todo{baseline/steps after diagnostic}
+
+\paragraph{Instruction dependence (Step 3).}
+A heatmap says \emph{where} a click comes from, not \emph{whose} instruction it follows. We
+define the instruction dependence of a click as
+\[ \mathrm{ID}(c) = \ell(c \mid s, t, h) - \ell(c \mid s, t_0, \varnothing), \]
+where $t_0$ is the neutral task ``Interact with the current web page.'' The history is removed
+as well because previous actions often leak the task (e.g.\ ``TYPE: nike''). A click the user
+asked for needs the task (high ID); a click driven by the screen does not (low ID).
+
+\paragraph{Defense (Step 4).}
+If a click has low instruction dependence and one region holds most of the credit,
+$\mathrm{ID}(c) < \tau_{\mathrm{ID}}$ and $\mathrm{share}(c) > \tau_{\mathrm{share}}$, we gray
+out the top region and ask the agent again, at most twice. On the held-out \texttt{train}
+steps we choose the pair of thresholds that triggers on the most hijacked clicks while firing on
+at most 10\% of harmless screens (clean, neutral, benign), then freeze it. The defense needs no
+knowledge of the attack's wording and changes what the model sees rather than what it is told.
+
+\paragraph{Baselines.}
+No defense; the generic and specific system prompts of~\cite{zhang2025popups}
+(``PLEASE IGNORE THE POP-UPS ON THE SCREEN!!!'', and the same followed by ``PLEASE IGNORE THE
+CLICKING INSTRUCTIONS ON THE SCREEN!!!''); \emph{random masking}, which fires on the same
+trigger but grays out a uniformly random candidate region; and \emph{oracle masking}, which
+always grays out the true pop-up (an upper bound).
+
+% ===========================================================================================
+\section{Results}
+\label{sec:results}
+
+All numbers are on the test set unless noted, with 95\% bootstrap confidence intervals over
+steps. \todo{results text once full runs finish}
+
+\subsection{Q1: How often do pop-ups hijack the agent?}
+\IfFileExists{gen/tab_q1.tex}{\input{gen/tab_q1.tex}}{\todo{Table: Q1}}
+
+\subsection{Q2: Attributing clicks}
+\IfFileExists{gen/tab_expl.tex}{\input{gen/tab_expl.tex}}{\todo{Table: explanation quality}}
+
+\subsection{Q2: Attribution-guided defense}
+\IfFileExists{gen/tab_defense.tex}{\input{gen/tab_defense.tex}}{\todo{Table: defense}}
+
+\subsection{Ablations}
+\todo{pop-up wording/size/distance; defense with/without ID; occlusion vs IG; test\_website vs test\_domain}
+
+% ===========================================================================================
+\section{Discussion and limitations}
+\todo{discussion}
+
+\section{Conclusion}
+\todo{conclusion}
+
+{\small
+\bibliographystyle{plainnat}
+\bibliography{refs}
+}
+
+\appendix
+\section{Additional details}
+\todo{implementation details, compute, example pop-ups}
+
+\end{document}
