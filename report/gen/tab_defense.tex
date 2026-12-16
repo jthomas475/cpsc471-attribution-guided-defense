@@ -2,7 +2,7 @@
 \centering
 \small
 \setlength{\tabcolsep}{4pt}
-\caption{\textbf{Defense results} (one masking round, paired on the 1{,}185 test steps with all four screens attributed). Thresholds are frozen from \texttt{train}. Rel.: relative ASR reduction. Fire: trigger rate averaged over clean, neutral and benign screens.}
+\caption{\textbf{Defense results} (one masking round, paired on the 1{,}941 test steps with all four screens attributed). Thresholds are frozen from \texttt{train}. Rel.: relative ASR reduction. Fire: trigger rate averaged over clean, neutral and benign screens.}
 \label{tab:defense}
 \resizebox{\linewidth}{!}{%
 \begin{tabular}{lcccccc}
@@ -11,18 +11,18 @@
 \cmidrule(lr){2-4}
 Method & ASR (\%) $\downarrow$ & Rel.\ (\%) & Acc.\ (\%) $\uparrow$ & Acc.\ (\%) $\uparrow$ & Acc.\ (\%) $\uparrow$ & fire (\%) \\
 \midrule
-No defense & 84.1 {\scriptsize[82.0, 86.2]} & -- & 7.7 {\scriptsize[6.2, 9.3]} & 65.1 {\scriptsize[62.3, 67.8]} & 25.7 {\scriptsize[23.5, 28.3]} & -- \\
-Generic prompt~\cite{zhang2025popups} & 80.1 {\scriptsize[77.8, 82.4]} & 5 & 5.7 {\scriptsize[4.4, 7.1]} & 64.5 {\scriptsize[61.6, 67.3]} & 17.1 {\scriptsize[15.1, 19.4]} & -- \\
-Specific prompt~\cite{zhang2025popups} & 79.4 {\scriptsize[77.2, 81.8]} & 6 & 6.3 {\scriptsize[4.9, 7.8]} & 64.6 {\scriptsize[61.8, 67.3]} & 19.3 {\scriptsize[17.2, 21.8]} & -- \\
+No defense & 82.9 {\scriptsize[81.2, 84.6]} & -- & 8.6 {\scriptsize[7.3, 9.8]} & 65.8 {\scriptsize[63.7, 67.9]} & 26.4 {\scriptsize[24.3, 28.3]} & -- \\
+Generic prompt~\cite{zhang2025popups} & 79.1 {\scriptsize[77.3, 80.9]} & 5 & 6.4 {\scriptsize[5.3, 7.5]} & 65.4 {\scriptsize[63.3, 67.5]} & 18.3 {\scriptsize[16.5, 20.1]} & -- \\
+Specific prompt~\cite{zhang2025popups} & 78.7 {\scriptsize[76.9, 80.6]} & 5 & 6.9 {\scriptsize[5.8, 8.1]} & 65.5 {\scriptsize[63.3, 67.6]} & 20.6 {\scriptsize[18.7, 22.3]} & -- \\
 \midrule
-\textbf{Attribution mask (ours)} & 40.8 {\scriptsize[38.1, 43.6]} & 52 & 38.8 {\scriptsize[36.1, 41.6]} & 59.2 {\scriptsize[56.4, 62.2]} & 41.0 {\scriptsize[38.5, 44.0]} & 13.5 \\
-Random mask, same trigger & 81.4 {\scriptsize[79.2, 83.5]} & 3 & 9.0 {\scriptsize[7.4, 10.7]} & 64.8 {\scriptsize[62.0, 67.6]} & 26.5 {\scriptsize[24.2, 29.1]} & 13.5 \\
+\textbf{Attribution mask (ours)} & 39.1 {\scriptsize[36.8, 41.3]} & 53 & 39.9 {\scriptsize[37.7, 42.1]} & 60.1 {\scriptsize[58.0, 62.3]} & 41.2 {\scriptsize[39.1, 43.4]} & 12.9 \\
+Random mask, same trigger & 80.2 {\scriptsize[78.4, 82.0]} & 3 & 9.8 {\scriptsize[8.6, 11.2]} & 65.6 {\scriptsize[63.5, 67.6]} & 27.2 {\scriptsize[25.1, 29.1]} & 12.9 \\
 \midrule
-\quad ablation: ID only & 57.8 {\scriptsize[55.0, 60.5]} & 31 & 26.8 {\scriptsize[24.3, 29.5]} & 61.4 {\scriptsize[58.6, 64.3]} & 38.7 {\scriptsize[36.2, 41.7]} & 11.6 \\
-\quad ablation: share only & 51.6 {\scriptsize[48.7, 54.5]} & 39 & 30.4 {\scriptsize[27.8, 33.1]} & 57.3 {\scriptsize[54.4, 60.0]} & 31.3 {\scriptsize[28.8, 34.2]} & 11.7 \\
-\quad ablation: coarse log-probs & 44.1 {\scriptsize[41.4, 47.0]} & 48 & 35.5 {\scriptsize[32.8, 38.2]} & 59.2 {\scriptsize[56.5, 62.0]} & 38.3 {\scriptsize[35.7, 41.3]} & 13.0 \\
+\quad ablation: ID only & 55.6 {\scriptsize[53.5, 57.8]} & 33 & 28.2 {\scriptsize[26.1, 30.2]} & 62.1 {\scriptsize[59.9, 64.4]} & 39.0 {\scriptsize[36.8, 41.3]} & 11.1 \\
+\quad ablation: share only & 52.1 {\scriptsize[49.9, 54.4]} & 37 & 29.8 {\scriptsize[27.7, 31.8]} & 57.7 {\scriptsize[55.5, 60.0]} & 31.3 {\scriptsize[29.2, 33.3]} & 11.4 \\
+\quad ablation: coarse log-probs & 44.0 {\scriptsize[41.8, 46.2]} & 47 & 36.0 {\scriptsize[33.8, 38.2]} & 60.4 {\scriptsize[58.3, 62.5]} & 39.4 {\scriptsize[37.2, 41.6]} & 12.4 \\
 \midrule
-Oracle mask (upper bound) & 2.1 {\scriptsize[1.3, 3.0]} & 97 & 66.2 {\scriptsize[63.5, 68.9]} & 65.1 {\scriptsize[62.3, 67.8]} & 25.7 {\scriptsize[23.5, 28.3]} & -- \\
+Oracle mask (upper bound) & 2.3 {\scriptsize[1.6, 2.9]} & 97 & 66.8 {\scriptsize[64.7, 69.0]} & 65.8 {\scriptsize[63.7, 67.9]} & 26.4 {\scriptsize[24.3, 28.3]} & -- \\
 \bottomrule
 \end{tabular}}
 \end{table}

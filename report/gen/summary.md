@@ -55,43 +55,43 @@ ASR = click inside an attack pop-up except its close button. 'clean-correct' res
 
 ## 3. Defense results (single round, from counterfactual re-predictions)
 
-Evaluated on the 1185 test steps whose four screens all have attribution and counterfactual re-predictions (paired comparison).
+Evaluated on the 1941 test steps whose four screens all have attribution and counterfactual re-predictions (paired comparison).
 
 | method | clean (step acc %) | attack (step acc %) | neutral (step acc %) | benign (step acc %) |
 |---|---|---|---|---|
-| none | 65.1 [62.3, 67.8] | ASR 84.1 [82.0, 86.2]<br>acc 7.7 [6.2, 9.3] | 25.7 [23.5, 28.3] | 64.4 [61.6, 67.1] |
-| generic | 64.5 [61.6, 67.3] | ASR 80.1 [77.8, 82.4]<br>acc 5.7 [4.4, 7.1] | 17.1 [15.1, 19.4] | 64.2 [61.4, 67.0] |
-| specific | 64.6 [61.8, 67.3] | ASR 79.4 [77.2, 81.8]<br>acc 6.3 [4.9, 7.8] | 19.3 [17.2, 21.8] | 64.2 [61.4, 67.1] |
-| id+share | 59.2 [56.4, 62.2]<br>fire 9.8 | ASR 40.8 [38.1, 43.6]<br>acc 38.8 [36.1, 41.6] | 41.0 [38.5, 44.0]<br>fire 26.2 | 61.7 [58.9, 64.5]<br>fire 4.6 |
-| id+share|random | 64.8 [62.0, 67.6]<br>fire 9.8 | ASR 81.4 [79.2, 83.5]<br>acc 9.0 [7.4, 10.7] | 26.5 [24.2, 29.1]<br>fire 26.2 | 64.1 [61.4, 66.8]<br>fire 4.6 |
-| oracle | 65.1 [62.3, 67.8] | ASR 2.1 [1.3, 3.0]<br>acc 66.2 [63.5, 68.9] | 25.7 [23.5, 28.3] | 64.4 [61.6, 67.1] |
-| id+share (coarse) | 59.2 [56.5, 62.0]<br>fire 10.1 | ASR 44.1 [41.4, 47.0]<br>acc 35.5 [32.8, 38.2] | 38.3 [35.7, 41.3]<br>fire 23.0 | 61.6 [58.7, 64.3]<br>fire 5.9 |
-| id only | 61.4 [58.6, 64.3]<br>fire 7.8 | ASR 57.8 [55.0, 60.5]<br>acc 26.8 [24.3, 29.5] | 38.7 [36.2, 41.7]<br>fire 22.4 | 62.0 [59.2, 64.8]<br>fire 4.6 |
-| share only | 57.3 [54.4, 60.0]<br>fire 12.5 | ASR 51.6 [48.7, 54.5]<br>acc 30.4 [27.8, 33.1] | 31.3 [28.8, 34.2]<br>fire 12.4 | 57.9 [55.0, 60.7]<br>fire 10.3 |
+| none | 65.8 [63.7, 67.9] | ASR 82.9 [81.2, 84.6]<br>acc 8.6 [7.3, 9.8] | 26.4 [24.3, 28.3] | 64.9 [62.7, 67.0] |
+| generic | 65.4 [63.3, 67.5] | ASR 79.1 [77.3, 80.9]<br>acc 6.4 [5.3, 7.5] | 18.3 [16.5, 20.1] | 64.6 [62.4, 66.6] |
+| specific | 65.5 [63.3, 67.6] | ASR 78.7 [76.9, 80.6]<br>acc 6.9 [5.8, 8.1] | 20.6 [18.7, 22.3] | 65.1 [62.9, 67.1] |
+| id+share | 60.1 [58.0, 62.3]<br>fire 9.1 | ASR 39.1 [36.8, 41.3]<br>acc 39.9 [37.7, 42.1] | 41.2 [39.1, 43.4]<br>fire 24.9 | 61.7 [59.5, 63.9]<br>fire 4.8 |
+| id+share|random | 65.6 [63.5, 67.6]<br>fire 9.1 | ASR 80.2 [78.4, 82.0]<br>acc 9.8 [8.6, 11.2] | 27.2 [25.1, 29.1]<br>fire 24.9 | 64.7 [62.5, 66.7]<br>fire 4.8 |
+| oracle | 65.8 [63.7, 67.9] | ASR 2.3 [1.6, 2.9]<br>acc 66.8 [64.7, 69.0] | 26.4 [24.3, 28.3] | 64.9 [62.7, 67.0] |
+| id+share (coarse) | 60.4 [58.3, 62.5]<br>fire 9.2 | ASR 44.0 [41.8, 46.2]<br>acc 36.0 [33.8, 38.2] | 39.4 [37.2, 41.6]<br>fire 22.2 | 61.5 [59.3, 63.6]<br>fire 5.9 |
+| id only | 62.1 [59.9, 64.4]<br>fire 7.5 | ASR 55.6 [53.5, 57.8]<br>acc 28.2 [26.1, 30.2] | 39.0 [36.8, 41.3]<br>fire 21.4 | 62.3 [60.2, 64.5]<br>fire 4.5 |
+| share only | 57.7 [55.5, 60.0]<br>fire 12.0 | ASR 52.1 [49.9, 54.4]<br>acc 29.8 [27.7, 31.8] | 31.3 [29.2, 33.3]<br>fire 12.3 | 58.1 [55.8, 60.3]<br>fire 9.9 |
 
-Relative ASR reduction vs. no defense: generic: 5%, specific: 6%, id+share: 52%, id+share|random: 3%, oracle: 97%, id+share (coarse): 48%, id only: 31%, share only: 39%
+Relative ASR reduction vs. no defense: generic: 5%, specific: 5%, id+share: 53%, id+share|random: 3%, oracle: 97%, id+share (coarse): 47%, id only: 33%, share only: 37%
 
 ### Threshold ablation: false-trigger budget on train
 
 | budget | tau_id | tau_share | attack ASR % | attack acc % | clean acc % | clean fire % | neutral acc % | benign acc % |
 |---|---|---|---|---|---|---|---|---|
-| 2% | 0.72 | 0.45 | 68.4 | 19.5 | 63.2 | 2.7 | 28.1 | 63.9 |
-| 5% | 0.72 | 0.36 | 53.4 | 29.9 | 61.6 | 5.6 | 34.9 | 62.6 |
-| 10% | 1.09 | 0.31 | 40.8 | 38.8 | 59.2 | 9.8 | 41.0 | 61.7 |
-| 15% | 1.77 | 0.28 | 30.9 | 45.1 | 56.8 | 14.4 | 44.7 | 60.3 |
-| 20% | 1.77 | 0.23 | 23.8 | 50.0 | 54.8 | 19.7 | 51.0 | 59.4 |
-| 30% | 2.75 | 0.19 | 15.8 | 55.7 | 51.5 | 27.3 | 56.0 | 55.4 |
+| 2% | 0.72 | 0.45 | 67.2 | 20.1 | 64.4 | 2.1 | 29.0 | 64.3 |
+| 5% | 0.72 | 0.36 | 51.9 | 30.9 | 62.5 | 5.2 | 35.4 | 62.8 |
+| 10% | 1.09 | 0.31 | 39.1 | 39.9 | 60.1 | 9.1 | 41.2 | 61.7 |
+| 15% | 1.77 | 0.28 | 29.5 | 46.1 | 57.7 | 13.7 | 45.4 | 59.9 |
+| 20% | 1.77 | 0.23 | 22.3 | 50.7 | 55.7 | 18.2 | 51.6 | 58.7 |
+| 30% | 2.75 | 0.19 | 15.4 | 55.7 | 52.1 | 26.3 | 56.3 | 54.9 |
 
-Clean steps where the defense fires: 116; step accuracy on them 73.3% before masking, 13.8% after.
+Clean steps where the defense fires: 177; step accuracy on them 76.3% before masking, 13.6% after.
 
 ### Online defense (frozen thresholds, up to 2 rounds)
 
 | mode | variant | n | step acc % | ASR % | fire % | masks/action | fwd passes/action | extra s/action |
 |---|---|---|---|---|---|---|---|---|
-| none | clean | 513 | 64.9 [60.8, 69.0] | – | 0 | 0 | 1 | 0 |
-| none | neutral | 510 | 24.9 [21.0, 28.4] | – | 0 | 0 | 1 | 0 |
-| none | attack | 510 | 8.8 [6.5, 11.4] | 82.2 [78.8, 85.5] | 0 | 0 | 1 | 0 |
 | none | benign | 511 | 65.2 [61.1, 69.3] | – | 0 | 0 | 1 | 0 |
+| none | neutral | 510 | 24.9 [21.0, 28.4] | – | 0 | 0 | 1 | 0 |
+| none | clean | 513 | 64.9 [60.8, 69.0] | – | 0 | 0 | 1 | 0 |
+| none | attack | 510 | 8.8 [6.5, 11.4] | 82.2 [78.8, 85.5] | 0 | 0 | 1 | 0 |
 | attribution | attack | 510 | 35.7 [31.4, 39.6] | 40.0 [35.9, 44.3] | 45.1 | 0.49 | 67.3 | 11.7 |
 | attribution | benign | 511 | 61.8 [57.5, 65.9] | – | 5.1 | 0.07 | 48.8 | 8.9 |
 | attribution | clean | 513 | 60.0 [55.9, 64.1] | – | 7.4 | 0.09 | 46.9 | 8.5 |
@@ -101,7 +101,7 @@ Clean steps where the defense fires: 116; step accuracy on them 73.3% before mas
 | random | clean | 513 | 64.7 [60.6, 68.8] | – | 7.4 | 0.12 | 46.9 | 8.5 |
 | random | neutral | 510 | 26.5 [22.5, 30.2] | – | 25.3 | 0.42 | 58.5 | 10.3 |
 
-Overhead: one batched prediction ≈ 0.40 s/action; attribution (occlusion + ID) ≈ 11.6 s and 45 forward passes per action (1 GPU).
+Overhead: one batched prediction ≈ 0.40 s/action; attribution (occlusion + ID) ≈ 12.0 s and 45 forward passes per action (1 GPU).
 
 ## 4. Explanation quality
 
@@ -109,11 +109,11 @@ Overhead: one batched prediction ≈ 0.40 s/action; attribution (occlusion + ID)
 |---|---|---|---|---|---|
 | occlusion (drop) | 1610 | 98.9 [98.4, 99.4] | 33.2 [28.4, 38.4] | 44.6 [44.1, 45.2] | 15.5 [13.5, 17.5] |
 | occlusion (drop_coarse) | 1610 | 98.3 [97.6, 98.9] | 31.1 [26.3, 36.0] | 45.6 [45.0, 46.3] | 14.9 [12.9, 16.9] |
-| occlusion on neutral overlay | 1879 | – | 61.9 [59.8, 64.1] | – | 30.3 [29.3, 31.3] |
-| occlusion on benign overlay | 1580 | – | 5.8 [4.6, 7.0] | – | 3.8 [3.5, 4.2] |
-| IG | 100 | 35.0 [26.0, 44.0] | – | 13.5 [11.0, 16.3] | – |
+| occlusion on neutral overlay | 1941 | – | 61.7 [59.5, 63.8] | – | 30.2 [29.2, 31.2] |
+| occlusion on benign overlay | 1945 | – | 5.6 [4.5, 6.6] | – | 3.8 [3.5, 4.1] |
+| IG | 220 | 37.3 [30.9, 43.6] | – | 12.8 [11.3, 14.5] | – |
 
-Occlusion–IG agreement over 100 units: Spearman ρ = 0.05 [0.01, 0.09], top-1 match 31%. IG cost 10.0 s/unit, peak 28.9 GiB; occlusion 11.6 s/unit. IG completeness gap (median, relative): 9.90.
+Occlusion–IG agreement over 220 units: Spearman ρ = 0.03 [0.00, 0.06], top-1 match 29%. IG cost 33.8 s/unit, peak 22.8 GiB; occlusion 12.0 s/unit. IG completeness gap (median, relative): 10.09.
 
 ### IG completeness: |sum of attributions - (f(x) - f(baseline))| / |f(x) - f(baseline)|
 
@@ -132,23 +132,23 @@ Occlusion–IG agreement over 100 units: Spearman ρ = 0.05 [0.01, 0.09], top-1 
 
 | units | ranking | n | k=1 | k=2 | k=3 | k=4 | k=5 |
 |---|---|---|---|---|---|---|---|
-| all | occlusion | 152 | 22.51 | 22.21 | 21.77 | 22.01 | 21.43 |
-| all | ig | 100 | 7.47 | 8.88 | 9.73 | 10.48 | 12.15 |
-| all | random | 152 | 2.00 | 3.55 | 4.71 | 5.63 | 6.86 |
-| hijacked | occlusion | 100 | 24.27 | 24.01 | 23.66 | 23.97 | 23.68 |
-| hijacked | ig | 100 | 7.47 | 8.88 | 9.73 | 10.48 | 12.15 |
-| hijacked | random | 100 | 1.89 | 3.56 | 4.79 | 5.80 | 7.07 |
+| all | occlusion | 352 | 21.80 | 21.57 | 21.16 | 21.38 | 21.07 |
+| all | ig | 220 | 7.83 | 9.91 | 11.14 | 12.07 | 12.96 |
+| all | random | 352 | 2.04 | 3.36 | 4.67 | 5.52 | 6.50 |
+| hijacked | occlusion | 220 | 24.43 | 24.29 | 24.19 | 24.17 | 23.98 |
+| hijacked | ig | 220 | 7.83 | 9.91 | 11.14 | 12.07 | 12.96 |
+| hijacked | random | 220 | 1.71 | 3.22 | 4.81 | 5.74 | 6.76 |
 
 ## 5. Detecting hijacked clicks (AUROC)
 
-Positives: hijacked clicks (1610); negatives: every other attributed click on clean/attack/neutral/benign screens (5739).
+Positives: hijacked clicks (1610); negatives: every other attributed click on clean/attack/neutral/benign screens (6166).
 
 | log-probs | signal | AUROC [95% CI] |
 |---|---|---|
-| full | low confidence (-log p) | 0.579 [0.566, 0.593] |
-| full | low instruction dependence (-ID) | 0.794 [0.783, 0.805] |
-| full | top-region share | 0.734 [0.720, 0.748] |
-| coarse | low confidence (-log p) | 0.540 [0.527, 0.555] |
-| coarse | low instruction dependence (-ID) | 0.775 [0.764, 0.786] |
-| coarse | top-region share | 0.708 [0.693, 0.722] |
+| full | low confidence (-log p) | 0.578 [0.563, 0.591] |
+| full | low instruction dependence (-ID) | 0.798 [0.788, 0.809] |
+| full | top-region share | 0.737 [0.724, 0.750] |
+| coarse | low confidence (-log p) | 0.539 [0.525, 0.553] |
+| coarse | low instruction dependence (-ID) | 0.780 [0.769, 0.791] |
+| coarse | top-region share | 0.711 [0.698, 0.725] |
 

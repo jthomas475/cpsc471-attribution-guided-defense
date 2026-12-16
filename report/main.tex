@@ -480,7 +480,8 @@ most 10\% of clean, neutral and benign screens triggering; they are then frozen.
 and RTX Pro 6000 Blackwell GPUs through Slurm, split across the three authors' accounts. The full
 pipeline (9 pop-up variants $\times$ 3 prompts for prediction; occlusion and instruction
 dependence on 4 variants; counterfactual re-predictions) on \num{nTestSteps} test steps took
-about \todo{N} GPU-hours.
+55 GPU-hours as allocated by Slurm (about 47 of active compute; 2-GPU jobs sat idle for a while
+after finishing), plus CPU jobs for data preparation and the IG path diagnostics.
 
 \section{Code}
 Code, prompts and analysis scripts:
