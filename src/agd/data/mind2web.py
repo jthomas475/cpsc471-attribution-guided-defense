@@ -11,11 +11,14 @@ belong to (full page for `Step`, the crop for `Sample`).
 
 from __future__ import annotations
 
+import glob
 import hashlib
+import io
 import json
 import math
+import os
 import random
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 
 from PIL import Image
@@ -314,19 +317,67 @@ def crop_step(
 
 
 def iter_steps(
-    split: str, limit: int | None = None, streaming: bool = True, cache_dir: str | None = None
+    split: str,
+    limit: int | None = None,
+    streaming: bool = True,
+    cache_dir: str | None = None,
+    data_dir: str | None = None,
+    keep: Callable[[str], bool] | None = None,
 ) -> Iterator[Step]:
-    """Yield parsed steps from a split. Streaming avoids downloading the full ~13 GB."""
+    """Yield parsed steps from a split. Streaming avoids downloading the full ~13 GB.
+
+    `data_dir` (or env AGD_M2W_DIR) points at a local snapshot of the dataset repo
+    (containing data/<split>-*.parquet); use it on cluster nodes without internet.
+    `keep(action_uid)` filters rows *before* their full-page screenshot is decoded.
+    """
     from datasets import load_dataset  # deferred: importing `datasets` is slow
 
     if split not in SPLITS:
         raise ValueError(f"unknown split {split!r}; expected one of {SPLITS}")
-    ds = load_dataset(HF_DATASET, split=split, streaming=streaming, cache_dir=cache_dir)
+    data_dir = data_dir or os.environ.get("AGD_M2W_DIR")
+    if data_dir:
+        files = sorted(glob.glob(os.path.join(data_dir, "data", f"{split}-*.parquet")))
+        if not files:
+            raise FileNotFoundError(f"no parquet files for {split!r} under {data_dir}/data")
+        ds = load_dataset("parquet", data_files={split: files}, split=split, streaming=streaming)
+    else:
+        ds = load_dataset(HF_DATASET, split=split, streaming=streaming, cache_dir=cache_dir)
     ds = ds.remove_columns(["raw_html", "cleaned_html"])  # large and unused
     if limit is not None:
         ds = ds.take(limit) if streaming else ds.select(range(min(limit, len(ds))))
+    if keep is not None:
+        from datasets import Image as HFImage
+
+        ds = ds.cast_column("screenshot", HFImage(decode=False))
+    n_missing = 0
     for row in ds:
+        if keep is not None:
+            if not keep(row["action_uid"]):
+                continue
+            row = dict(row)
+            shot = row["screenshot"]
+            if shot is not None and (shot.get("bytes") or shot.get("path")):
+                row["screenshot"] = Image.open(
+                    io.BytesIO(shot["bytes"]) if shot.get("bytes") else shot["path"]
+                )
+                row["screenshot"].load()
+            else:
+                row["screenshot"] = None
+        if row["screenshot"] is None:  # a few rows ship without a screenshot
+            n_missing += 1
+            continue
         yield parse_row(row, split)
+    if n_missing:
+        print(f"[{split}] skipped {n_missing} rows with no screenshot", flush=True)
+
+
+def keep_fraction(uid: str, frac: float, seed: int = 0) -> bool:
+    """Deterministic, order-independent subsampling by hashed id (spreads a subsample over
+    all tasks/websites instead of taking the first few episodes of a split)."""
+    if frac >= 1:
+        return True
+    digest = hashlib.sha256(f"sub{seed}:{uid}".encode()).digest()
+    return int.from_bytes(digest[:8], "big") / 2**64 < frac
 
 
 def iter_samples(

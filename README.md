@@ -17,20 +17,40 @@ uv run pytest           # unit tests
 
 ```
 src/agd/
-  data/mind2web.py   streaming loader, "x,y,w,h" box parsing, 1280x720 viewport crop
-  agent/prompts.py   Qwen3-VL computer_use prompt (verbatim from the official cookbook)
-  agent/qwen.py      QwenAgent.predict (greedy click) and .score (teacher-forced log-prob)
-  utils.py           run_main: clean exit for scripts that stream datasets
+  data/mind2web.py         loader (hub or local parquet via AGD_M2W_DIR), box parsing, viewport crop
+  agent/prompts.py         Qwen3-VL computer_use prompt (verbatim from the official cookbook)
+  agent/qwen.py            QwenAgent: predict / predict_batch (greedy click), score (teacher-forced
+                           log-prob), score_sums (full + coarse-digit log-likelihood)
+  attacks/popup.py         Zhang et al. pop-up (hook, "Please click (x,y)", "OK", close) + variants;
+                           neutral (filler text) and benign (cookie banner) controls
+  attribution/regions.py   overlay parts + DOM candidates + 6x4 grid; masking (gray/white/mean/blur)
+  attribution/occlusion.py occlusion drops + instruction dependence (task & history neutralised)
+  attribution/ig.py        Integrated Gradients on pixel_values, summed per region
+  defense.py               trigger (ID < tau_id and top-share > tau_share) + region choice
+  eval/                    click scoring (hit / hijacked / close), bootstrap CIs, AUROC, Spearman
 scripts/
-  eda.py             dataset statistics + example crops (sets pop-up sizes)
-  smoke_agent.py     predict + score on a few real samples, saves annotated clicks
-tests/               unit tests (box math, cropping invariants)
-results/             experiment outputs (gitignored)
+  eda.py                   dataset statistics + example crops
+  smoke_agent.py           predict + score on a few real samples
+  prepare.py               crop a hashed subsample of a split -> samples_<split>.jsonl + PNGs
+  run_pipeline.py          GPU stages: hooks, predict, attrib, cf, ig, faith, defense (resumable)
+  analyze.py               all metrics/tables/figures; tunes + freezes defense thresholds
+slurm/                     Bouchet jobs (env.sh, prepare, pilot, gpu)
+tests/                     unit tests (box math, cropping, pop-up geometry, regions, metrics)
 ```
 
-Planned: `agd/attacks` (pop-up renderer + neutral/benign controls), `agd/attribution`
-(occlusion, IG, instruction dependence), `agd/defense`, `agd/eval` (step accuracy, ASR,
-pointing game, AUROC, bootstrap CIs).
+## Running on Bouchet
+
+```bash
+# on the cluster (code synced to /nfs/roberts/project/cpsc4710/$USER/agd, uv env in .venv)
+sbatch slurm/prepare.sbatch        # download dataset to scratch, crop test_website/test_domain/train
+sbatch slurm/pilot.sbatch          # 200-step pilot: predict all variants, attribution, IG, faithfulness
+sbatch slurm/gpu.sbatch --stages attrib,cf --split train          # any stage, any subset
+.venv/bin/python scripts/analyze.py --run $RUN --write-thresholds  # CPU: metrics + thresholds
+sbatch slurm/gpu.sbatch --stages defense --split test_website      # online defense, frozen thresholds
+```
+
+Only `education_gpu` (A40 / RTX 5000 Ada, 1 GPU, 1 queued job per user) starts promptly for the
+course account; stages append to `$RUN/*.jsonl` and skip finished units, so resubmit to resume.
 
 ## Agent conventions
 

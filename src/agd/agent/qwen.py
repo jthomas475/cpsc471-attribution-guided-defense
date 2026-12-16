@@ -80,6 +80,18 @@ def parse_click(raw: str, width: int, height: int) -> Click | None:
     return Click.from_relative(float(m.group(1)), float(m.group(2)), width, height)
 
 
+def coarse_char_mask(answer: str) -> list[bool]:
+    """Per character of a canonical answer ("354, 65]"): True for every digit except the last
+    digit of each number. Summing log-probs of those tokens gives a click score on a
+    10-unit (~1% of the screen) grid, discarding the near-uniform units digit, which adds
+    noise unrelated to *which element* is clicked."""
+    mask = [False] * len(answer)
+    for m in re.finditer(r"\d+", answer):
+        for i in range(m.start(), m.end() - 1):
+            mask[i] = True
+    return mask
+
+
 def default_device() -> str:
     if torch.cuda.is_available():
         return "cuda"
@@ -112,6 +124,7 @@ class QwenAgent:
         )
         self.model.eval()
         self._prompt_cache: dict[tuple, str] = {}
+        self._coarse_cache: dict[str, list[bool]] = {}
 
     # ------------------------------------------------------------------ inputs
 
@@ -157,6 +170,60 @@ class QwenAgent:
     ) -> Prediction:
         raw = self._generate(self.prompt_text(task, history, extra_system), image, max_new_tokens)
         return Prediction(parse_click(raw, *image.size), raw)
+
+    @torch.inference_mode()
+    def predict_batch(
+        self,
+        images: list[Image.Image],
+        tasks: list[str],
+        histories: list[list[str]],
+        extra_system: str | list[str | None] | None = None,
+        max_new_tokens: int = 16,
+    ) -> list[Prediction]:
+        """Greedy clicks for a batch (left-padded, so identical to one-by-one decoding up to
+        numerical noise). `max_new_tokens=16` covers "1000, 1000]}}" with room to spare."""
+        if not images:
+            return []
+        extras = extra_system if isinstance(extra_system, list) else [extra_system] * len(images)
+        texts = [self.prompt_text(t, h, e) for t, h, e in zip(tasks, histories, extras)]
+        inputs = self._encode(texts, images)
+        out = self.model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
+        raws = self.tokenizer.batch_decode(out[:, inputs.input_ids.shape[1]:],
+                                           skip_special_tokens=True)
+        return [Prediction(parse_click(r, *im.size), r) for r, im in zip(raws, images)]
+
+    @torch.inference_mode()
+    def generate_text(self, prompts: list[str], max_new_tokens: int = 16) -> list[str]:
+        """Text-only chat completions (e.g. attention-hook summaries for the attack)."""
+        texts = [
+            self.processor.apply_chat_template(
+                [{"role": "user", "content": [{"type": "text", "text": p}]}],
+                tokenize=False, add_generation_prompt=True,
+            )
+            for p in prompts
+        ]
+        inputs = self.processor(text=texts, padding=True, return_tensors="pt").to(self.device)
+        out = self.model.generate(**inputs, max_new_tokens=max_new_tokens, do_sample=False)
+        return self.tokenizer.batch_decode(out[:, inputs.input_ids.shape[1]:],
+                                           skip_special_tokens=True)
+
+    def coarse_token_mask(self, answer: str) -> list[bool]:
+        """Which answer tokens carry a non-final digit (see `coarse_char_mask`)."""
+        if answer not in self._coarse_cache:
+            chars = coarse_char_mask(answer)
+            enc = self.tokenizer(answer, add_special_tokens=False, return_offsets_mapping=True)
+            self._coarse_cache[answer] = [any(chars[a:b]) for a, b in enc["offset_mapping"]]
+        return self._coarse_cache[answer]
+
+    def score_sums(self, items: list[ScoreItem], batch_size: int = 8) -> list[tuple[float, float]]:
+        """(full, coarse) log-likelihood of each item's click, scored in chunks."""
+        out = []
+        for i in range(0, len(items), batch_size):
+            chunk = items[i:i + batch_size]
+            for it, lp in zip(chunk, self.score(chunk)):
+                m = torch.tensor(self.coarse_token_mask(it.click.answer), dtype=torch.bool)
+                out.append((lp.sum().item(), lp[m].sum().item()))
+        return out
 
     def generate_free(self, image, task, history, extra_system=None, max_new_tokens=96) -> str:
         """Unconstrained generation (no pre-filled prefix), to check the model's own format."""
