@@ -282,9 +282,25 @@ def main() -> None:
     A_by = {(a["uid"], a["variant"]): a for a in A_test}
     eval_variants = [v for v in ("clean", "attack", "neutral", "benign") if (v, "none") in P]
 
+    # Compare every method on the same steps: those whose four screens all have attribution
+    # and counterfactual re-predictions (otherwise a unit would silently keep its original
+    # click and dilute the defense).
+    ready = None
+    for v in eval_variants:
+        uv = {u for u, r in P[(v, "none")].items()
+              if (u, v) in A_by and (u, v) in cf} | {
+            u for u, r in P[(v, "none")].items() if not r["parsed"]}
+        ready = uv if ready is None else ready & uv
+    ready = ready or set()
+    md.append(f"Evaluated on the {len(ready)} test steps whose four screens all have attribution "
+              "and counterfactual re-predictions (paired comparison).\n")
+    M["defense_n_steps"] = len(ready)
+
     def outcome(v, method):
         hits, hjs, frs = [], [], []
         for u, r in P[(v, "none")].items():
+            if u not in ready:
+                continue
             a, c = A_by.get((u, v)), cf.get((u, v), {})
             res, fired = r, False
             if method == "none":
