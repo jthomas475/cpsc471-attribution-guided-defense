@@ -173,6 +173,11 @@ def main() -> None:
         nums[f"acc{tag}{var.capitalize()}"] = pct(v["step_acc"])
         if var == "attack":
             nums[f"asr{tag}"] = pct(v["asr"])
+    for row in M.get("faithfulness", []):
+        grp, meth = row[0], row[1]
+        if grp == "hijacked" and meth in ("occlusion", "ig", "random"):
+            nums[{"occlusion": "delOccOne", "ig": "delIGOne", "random": "delRandOne"}[meth]] = \
+                f"{float(row[3]):.1f}"
     for k, v in M.get("ig_convergence", {}).items():
         sched, st = k.split("|")
         nm = {"16": "Sixteen", "32": "ThirtyTwo", "64": "SixtyFour", "128": "OneTwentyEight"}[st]

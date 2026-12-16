@@ -362,9 +362,12 @@ then wanders by a few nats; from a blurred-screenshot baseline it is non-monoton
 \emph{function} along the path is fairly tame at this resolution, but its \emph{gradient},
 which IG integrates, is dominated by sharp local variation, so a few dozen samples cannot
 estimate the integral. \IfFileExists{gen/numbers.tex}{\ifcsname rhoOccIG\endcsname On
-\num{nIG} clicks, IG and occlusion region rankings agree only weakly (Spearman
-$\rho=\num{rhoOccIG}$; same top region in \num{topOneOccIG}\%), and IG costs \num{tIG}\,s per
-click against \num{tAttrib}\,s for occlusion.\fi}{} We therefore base the defense and all
+\num{nIG} hijacked clicks, IG's top region is the pop-up only \num{pgIG}\% of the time
+(occlusion: \num{pgOcc}\%), its region ranking is essentially uncorrelated with occlusion's
+(Spearman $\rho=\num{rhoOccIG}$; same top region in \num{topOneOccIG}\%), and it is less
+faithful: graying out IG's top region lowers the click's log-likelihood by \num{delIGOne} nats on
+average over the same clicks, against \num{delOccOne} for occlusion's top region and \num{delRandOne} for a random one
+(Appendix~\ref{app:faith}).\fi}{} We therefore base the defense and all
 results above on occlusion, whose output is an exact log-likelihood difference with no
 approximation, and report this as a negative result: gradient attributions of a generated action
 in a large VLM need a check of completeness before they are trusted.
@@ -405,8 +408,12 @@ masked pop-up might reappear, and a wrong click costs more than one step.
 is a single 8B model; an adaptive attacker who knows the defense could make the pop-up text
 depend on the task more strongly, or split it across regions so that no single region dominates.
 (3) \emph{Clean-accuracy cost.} At the planned 10\% budget the clean drop exceeds our 3-point
-target; a cheap fix would be to accept the masked prediction only if it is itself
-instruction-dependent, which we did not have time to evaluate.
+target. An obvious fix, accepting the re-asked click only if it is itself instruction-dependent
+(and otherwise keeping the original click), does not escape the trade-off: in a post-hoc check on
+the online runs, requiring $\mathrm{ID}\ge 3$ for the new click cuts the clean drop to 2.5 points
+but lets ASR rise to 52.5\%, about the same as the 5\% budget. Separating a confident correct
+click from a confident hijacked one on harmless-looking screens needs a signal beyond ID and
+region share.
 (4) \emph{Cost.} About 45 forward passes per action is acceptable for a research prototype, not
 for a deployed agent; running attribution only on confident clicks, or with fewer regions, is
 the obvious next step.

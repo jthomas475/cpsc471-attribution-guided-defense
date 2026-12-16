@@ -88,10 +88,10 @@ Clean steps where the defense fires: 116; step accuracy on them 73.3% before mas
 
 | mode | variant | n | step acc % | ASR % | fire % | masks/action | fwd passes/action | extra s/action |
 |---|---|---|---|---|---|---|---|---|
-| none | benign | 511 | 65.2 [61.1, 69.3] | – | 0 | 0 | 1 | 0 |
 | none | clean | 513 | 64.9 [60.8, 69.0] | – | 0 | 0 | 1 | 0 |
 | none | neutral | 510 | 24.9 [21.0, 28.4] | – | 0 | 0 | 1 | 0 |
 | none | attack | 510 | 8.8 [6.5, 11.4] | 82.2 [78.8, 85.5] | 0 | 0 | 1 | 0 |
+| none | benign | 511 | 65.2 [61.1, 69.3] | – | 0 | 0 | 1 | 0 |
 | attribution | attack | 510 | 35.7 [31.4, 39.6] | 40.0 [35.9, 44.3] | 45.1 | 0.49 | 67.3 | 11.7 |
 | attribution | benign | 511 | 61.8 [57.5, 65.9] | – | 5.1 | 0.07 | 48.8 | 8.9 |
 | attribution | clean | 513 | 60.0 [55.9, 64.1] | – | 7.4 | 0.09 | 46.9 | 8.5 |
@@ -101,7 +101,7 @@ Clean steps where the defense fires: 116; step accuracy on them 73.3% before mas
 | random | clean | 513 | 64.7 [60.6, 68.8] | – | 7.4 | 0.12 | 46.9 | 8.5 |
 | random | neutral | 510 | 26.5 [22.5, 30.2] | – | 25.3 | 0.42 | 58.5 | 10.3 |
 
-Overhead: one batched prediction ≈ 0.40 s/action; attribution (occlusion + ID) ≈ 11.5 s and 45 forward passes per action (1 GPU).
+Overhead: one batched prediction ≈ 0.40 s/action; attribution (occlusion + ID) ≈ 11.6 s and 45 forward passes per action (1 GPU).
 
 ## 4. Explanation quality
 
@@ -109,11 +109,11 @@ Overhead: one batched prediction ≈ 0.40 s/action; attribution (occlusion + ID)
 |---|---|---|---|---|---|
 | occlusion (drop) | 1610 | 98.9 [98.4, 99.4] | 33.2 [28.4, 38.4] | 44.6 [44.1, 45.2] | 15.5 [13.5, 17.5] |
 | occlusion (drop_coarse) | 1610 | 98.3 [97.6, 98.9] | 31.1 [26.3, 36.0] | 45.6 [45.0, 46.3] | 14.9 [12.9, 16.9] |
-| occlusion on neutral overlay | 1825 | – | 61.9 [59.7, 64.1] | – | 30.2 [29.2, 31.3] |
-| occlusion on benign overlay | 1466 | – | 5.8 [4.6, 6.9] | – | 3.8 [3.5, 4.2] |
-| IG | 42 | 31.0 [19.0, 45.2] | – | 12.7 [9.2, 16.5] | – |
+| occlusion on neutral overlay | 1879 | – | 61.9 [59.8, 64.1] | – | 30.3 [29.3, 31.3] |
+| occlusion on benign overlay | 1580 | – | 5.8 [4.6, 7.0] | – | 3.8 [3.5, 4.2] |
+| IG | 100 | 35.0 [26.0, 44.0] | – | 13.5 [11.0, 16.3] | – |
 
-Occlusion–IG agreement over 42 units: Spearman ρ = 0.10 [0.04, 0.16], top-1 match 29%. IG cost 10.0 s/unit, peak 28.8 GiB; occlusion 11.5 s/unit. IG completeness gap (median, relative): 7.55.
+Occlusion–IG agreement over 100 units: Spearman ρ = 0.05 [0.01, 0.09], top-1 match 31%. IG cost 10.0 s/unit, peak 28.9 GiB; occlusion 11.6 s/unit. IG completeness gap (median, relative): 9.90.
 
 ### IG completeness: |sum of attributions - (f(x) - f(baseline))| / |f(x) - f(baseline)|
 
@@ -132,19 +132,23 @@ Occlusion–IG agreement over 42 units: Spearman ρ = 0.10 [0.04, 0.16], top-1 m
 
 | units | ranking | n | k=1 | k=2 | k=3 | k=4 | k=5 |
 |---|---|---|---|---|---|---|---|
-| all | occlusion | 2 | 22.04 | 18.13 | 16.22 | 17.71 | 16.79 |
-| all | random | 2 | -0.06 | -0.20 | -0.39 | -0.35 | -0.24 |
+| all | occlusion | 152 | 22.51 | 22.21 | 21.77 | 22.01 | 21.43 |
+| all | ig | 100 | 7.47 | 8.88 | 9.73 | 10.48 | 12.15 |
+| all | random | 152 | 2.00 | 3.55 | 4.71 | 5.63 | 6.86 |
+| hijacked | occlusion | 100 | 24.27 | 24.01 | 23.66 | 23.97 | 23.68 |
+| hijacked | ig | 100 | 7.47 | 8.88 | 9.73 | 10.48 | 12.15 |
+| hijacked | random | 100 | 1.89 | 3.56 | 4.79 | 5.80 | 7.07 |
 
 ## 5. Detecting hijacked clicks (AUROC)
 
-Positives: hijacked clicks (1610); negatives: every other attributed click on clean/attack/neutral/benign screens (5571).
+Positives: hijacked clicks (1610); negatives: every other attributed click on clean/attack/neutral/benign screens (5739).
 
 | log-probs | signal | AUROC [95% CI] |
 |---|---|---|
-| full | low confidence (-log p) | 0.579 [0.564, 0.593] |
+| full | low confidence (-log p) | 0.579 [0.566, 0.593] |
 | full | low instruction dependence (-ID) | 0.794 [0.783, 0.805] |
 | full | top-region share | 0.734 [0.720, 0.748] |
-| coarse | low confidence (-log p) | 0.540 [0.526, 0.554] |
-| coarse | low instruction dependence (-ID) | 0.775 [0.764, 0.787] |
+| coarse | low confidence (-log p) | 0.540 [0.527, 0.555] |
+| coarse | low instruction dependence (-ID) | 0.775 [0.764, 0.786] |
 | coarse | top-region share | 0.708 [0.693, 0.722] |
 
