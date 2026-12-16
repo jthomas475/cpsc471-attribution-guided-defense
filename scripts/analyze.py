@@ -43,7 +43,7 @@ def read_jsonl(p: Path) -> list[dict]:
 
 
 def read_stage(run: Path, stage: str) -> list[dict]:
-    return [r for p in sorted(run.glob(f"{stage}*.jsonl")) for r in read_jsonl(p)]
+    return [r for p in sorted([*run.glob(f"{stage}.jsonl"), *run.glob(f"{stage}.*.jsonl")]) for r in read_jsonl(p)]
 
 
 def half(uid: str) -> int:

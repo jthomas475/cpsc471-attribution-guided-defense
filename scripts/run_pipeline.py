@@ -77,7 +77,7 @@ def read_stage(run: Path, stage: str) -> list[dict]:
     """All records of a stage across shards (<stage>.jsonl, <stage>.<shard>.jsonl), in the
     run directory and, in worker mode, the worker's own output directory."""
     dirs = [run] + ([OUT] if OUT is not None and OUT.resolve() != run.resolve() else [])
-    return [r for d in dirs for p in sorted(d.glob(f"{stage}*.jsonl")) for r in read_jsonl(p)]
+    return [r for d in dirs for p in sorted([*d.glob(f"{stage}.jsonl"), *d.glob(f"{stage}.*.jsonl")]) for r in read_jsonl(p)]
 
 
 class Sink:

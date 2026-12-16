@@ -348,9 +348,9 @@ are independent and batch well.
 \label{sec:ig}
 We planned Integrated Gradients as a second, gradient-based attribution, but it is not
 reliable for this model. Completeness requires the attributions to sum to
-$\ell(c\mid s)-\ell(c\mid s_0)$ for baseline $s_0$; Table~\ref{tab:igconv} gives the relative
+$\ell(c\mid s)-\ell(c\mid s_0)$ for baseline $s_0$; Figure~\ref{fig:igpath} (right) gives the relative
 violation, which stays far above zero and does not shrink as the number of steps grows, for
-both the uniform grid and the $\alpha=u^3$ grid. Figure~\ref{fig:igpath} shows why. Evaluated on
+both the uniform grid and the $\alpha=u^3$ grid. Figure~\ref{fig:igpath} (left) shows why. Evaluated on
 33 points of the path, $\ell$ rises by 12--15 nats within the first 3\% from a gray baseline and
 then wanders by a few nats; from a blurred-screenshot baseline it is non-monotone. The
 \emph{function} along the path is fairly tame at this resolution, but its \emph{gradient},
@@ -377,7 +377,7 @@ in a large VLM need a check of completeness before they are trusted.
   ($\alpha=1$), for two hijacked clicks (solid, dashed). Right: median relative completeness gap
   $|\sum_r \mathrm{IG}_r - \Delta\ell|/|\Delta\ell|$ over four clicks (gray baseline), by number
   of steps; 0 would be exact.}
-  \label{fig:igpath}\label{tab:igconv}
+  \label{fig:igpath}
 \end{figure}
 
 % ===========================================================================================
