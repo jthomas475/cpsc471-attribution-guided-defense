@@ -39,9 +39,18 @@ def integrated_gradients(
     batch_size: int = 1,
     extra_system: str | None = None,
     baseline: str = "gray",
+    schedule: str = "power",
+    power: float = 3.0,
 ) -> dict:
     """`baseline`: "gray" (uniform gray screenshot) or "blur" (Gaussian-blurred screenshot,
-    radius 24: text unreadable, layout and colour kept; a shorter, smoother path).
+    radius 24: text unreadable, layout and colour kept).
+
+    `schedule`: "uniform" midpoint Riemann sum in alpha, or "power" (default): substitute
+    alpha = u**power and integrate in u, i.e. weight each gradient by d alpha / d u. For this
+    model the click's log-likelihood saturates within the first ~3% of the path from a gray
+    screen (the pop-up text becomes legible at very low contrast), so a uniform grid puts at
+    most one sample where nearly all of the change happens and the estimate does not
+    converge; the power grid places ~9 of 32 samples there.
 
     Returns {"attr": (gh, gw) per-patch attributions (CPU float32), "grid": (gh, gw),
     "f_input", "f_baseline", "completeness_gap"}."""
@@ -75,7 +84,13 @@ def integrated_gradients(
         f_ends = torch.cat([_target_logp(agent, batch_inputs(x[None]), ans_ids)
                             for x in (pv0, pv)])
     grad_sum = torch.zeros_like(pv)
-    alphas = (torch.arange(steps, device=pv.device, dtype=torch.float32) + 0.5) / steps
+    u = (torch.arange(steps, device=pv.device, dtype=torch.float32) + 0.5) / steps
+    if schedule == "uniform":
+        alphas, weights = u, torch.full_like(u, 1.0 / steps)
+    elif schedule == "power":
+        alphas, weights = u**power, power * u ** (power - 1) / steps
+    else:
+        raise ValueError(schedule)
     # On GPUs < 40 GB the backward pass only fits with activation checkpointing; HF applies
     # it in train mode only (Qwen3-VL has no dropout, so train mode changes nothing else).
     small_gpu = (torch.cuda.is_available()
@@ -86,16 +101,16 @@ def integrated_gradients(
     try:
         with torch.enable_grad():
             for i in range(0, steps, batch_size):
-                a = alphas[i:i + batch_size]
+                a, w = alphas[i:i + batch_size], weights[i:i + batch_size]
                 x = (pv0[None] + a[:, None, None] * delta[None]).detach().requires_grad_(True)
                 f = _target_logp(agent, batch_inputs(x), ans_ids)
                 (g,) = torch.autograd.grad(f.sum(), x)
-                grad_sum += g.sum(0)
+                grad_sum += (g * w[:, None, None]).sum(0)
     finally:
         if small_gpu:
             model.gradient_checkpointing_disable()
             model.eval()
-    attr_rows = (delta * grad_sum / steps).sum(-1)  # (N,)
+    attr_rows = (delta * grad_sum).sum(-1)  # (N,)
     t, gh, gw = thw[0].tolist()
     m = agent.processor.image_processor.merge_size
     grid = attr_rows.reshape(t, gh // m, gw // m, m, m)[0].permute(0, 2, 1, 3).reshape(gh, gw)
