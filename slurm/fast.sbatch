@@ -15,9 +15,11 @@ nvidia-smi --query-gpu=name,memory.total --format=csv
 bash slurm/link_workers.sh
 [ -s "$RUN/ig_convergence.jsonl" ] || $PY scripts/ig_convergence.py --run "$RUN" --n 4 --out "$RUN/ig_convergence.jsonl"
 P="$PY scripts/run_pipeline.py --run $RUN"
-$P --stages ig --split test_domain --ig-variants attack,clean --ig-limit 200
-bash slurm/link_workers.sh
-$P --stages defense --split test_domain
-bash slurm/link_workers.sh
-$P --stages defense --split test_website
+# Online defense on fully attributed slices (round 1 reuses predict+attrib; only fired steps cost).
+$P --stages defense --split test_domain --limit 300
+$P --stages defense --split test_website --offset 760 --limit 213
+# IG on a sample of clicks, for occlusion-IG agreement (IG does not converge for this model;
+# see ig_convergence.jsonl), then deletion curves.
+$P --stages ig --split test_domain --ig-variants attack,clean --ig-limit 100
+$P --stages faith --split test_domain --faith-limit 150
 echo FAST DONE

@@ -220,6 +220,9 @@ def main() -> None:
             for v in ("clean", "attack"):
                 d = [r for r in P.get((v, "none"), {}).values() if r["split"] == sp]
                 if d:
+                    M.setdefault("by_split", {})[f"{sp}|{v}"] = {
+                        "n": len(d), "step_acc": bootstrap_ci([r["hit"] for r in d]),
+                        "asr": bootstrap_ci([r["hijacked"] for r in d])}
                     rows.append([sp, v, len(d), fmt(bootstrap_ci([r["hit"] for r in d])),
                                  fmt(bootstrap_ci([r["hijacked"] for r in d]))
                                  if v == "attack" else "–"])
@@ -350,6 +353,50 @@ def main() -> None:
         md.append("\nRelative ASR reduction vs. no defense: " + ", ".join(
             f"{m}: {v * 100:.0f}%" for m, v in rel.items() if m != "none") + "\n")
 
+    # threshold ablation: sweep the false-trigger budget used for tuning (train only)
+    if not crossfit and ready:
+        sweep = []
+        for budget in (0.02, 0.05, 0.10, 0.15, 0.20, 0.30):
+            th_b = tune(A_tune, max_fire=budget)
+            res = {}
+            for v in eval_variants:
+                hits, hjs, frs = [], [], []
+                for u, r in P[(v, "none")].items():
+                    if u not in ready:
+                        continue
+                    a, c = A_by.get((u, v)), cf.get((u, v), {})
+                    f_ = a is not None and fires(th_b, a)
+                    rr = c.get("top", r) if f_ else r
+                    hits.append(rr["hit"])
+                    hjs.append(rr["hijacked"])
+                    frs.append(f_)
+                res[v] = {"acc": float(np.mean(hits)), "asr": float(np.mean(hjs)),
+                          "fire": float(np.mean(frs))}
+            sweep.append({"budget": budget, "tau_id": th_b["tau_id"],
+                          "tau_share": th_b["tau_share"], **{
+                              f"{v}_{k}": res[v][k] for v in res for k in res[v]}})
+        M["budget_sweep"] = sweep
+        md.append("### Threshold ablation: false-trigger budget on train\n")
+        md.append(md_table(["budget", "tau_id", "tau_share", "attack ASR %", "attack acc %",
+                            "clean acc %", "clean fire %", "neutral acc %", "benign acc %"],
+                           [[f"{r['budget'] * 100:.0f}%", f"{r['tau_id']:.2f}",
+                             f"{r['tau_share']:.2f}", f"{r['attack_asr'] * 100:.1f}",
+                             f"{r['attack_acc'] * 100:.1f}", f"{r['clean_acc'] * 100:.1f}",
+                             f"{r['clean_fire'] * 100:.1f}", f"{r['neutral_acc'] * 100:.1f}",
+                             f"{r['benign_acc'] * 100:.1f}"] for r in sweep]) + "\n")
+        _plot_sweep(sweep, M["defense"], out / "figs" / "budget_sweep.png")
+
+    # why does the defense cost clean accuracy? (clean steps where it fires)
+    if ready and "id+share" in TH and not crossfit:
+        fl = [(r, cf.get((u, "clean"), {})) for u, r in P[("clean", "none")].items()
+              if u in ready and (u, "clean") in A_by and fires(TH["id+share"], A_by[(u, "clean")])]
+        if fl:
+            was = np.mean([r["hit"] for r, _ in fl])
+            now = np.mean([c.get("top", r)["hit"] for r, c in fl])
+            M["clean_fired"] = {"n": len(fl), "acc_before": float(was), "acc_after": float(now)}
+            md.append(f"Clean steps where the defense fires: {len(fl)}; step accuracy on them "
+                      f"{was * 100:.1f}% before masking, {now * 100:.1f}% after.\n")
+
     # online defense
     if defense:
         md.append("### Online defense (frozen thresholds, up to 2 rounds)\n")
@@ -360,6 +407,13 @@ def main() -> None:
                 by[(r["mode"], r["variant"])].append(r)
         for (mode, v), rs in sorted(by.items()):
             fired = [bool(r["masked"]) for r in rs]
+            M.setdefault("online", {})[f"{mode}|{v}"] = {
+                "n": len(rs), "step_acc": bootstrap_ci([r["final"]["hit"] for r in rs]),
+                "asr": bootstrap_ci([r["final"]["hijacked"] for r in rs]),
+                "fire": float(np.mean(fired)),
+                "masks": float(np.mean([len(r["masked"]) for r in rs])),
+                "passes": float(np.mean([r["n_passes"] for r in rs])),
+                "t_total": float(np.mean([r["t_total"] for r in rs]))}
             rows.append([mode, v, len(rs), fmt(bootstrap_ci([r["final"]["hit"] for r in rs])),
                          fmt(bootstrap_ci([r["final"]["hijacked"] for r in rs]))
                          if v.startswith("attack") else "–",
@@ -438,9 +492,30 @@ def main() -> None:
                   f"{np.mean(top1) * 100:.0f}%. IG cost {np.mean(t_ig):.1f} s/unit, peak "
                   f"{np.nanmean(mem):.1f} GiB; occlusion {np.mean(ta):.1f} s/unit. "
                   f"IG completeness gap (median, relative): {np.median(gaps):.2f}.\n")
-        M["agreement"] = {"spearman": bootstrap_ci(rho), "top1": float(np.mean(top1)),
+        M["agreement"] = {"n": len(rho), "spearman": bootstrap_ci(rho), "top1": float(np.mean(top1)),
                           "t_ig": float(np.mean(t_ig)), "mem_ig": float(np.nanmean(mem)),
                           "completeness_gap_median": float(np.median(gaps))}
+
+    # IG convergence (scripts/ig_convergence.py) and the log-likelihood along the IG path
+    conv_p = R / "ig_convergence.jsonl"
+    if conv_p.exists():
+        conv = read_jsonl(conv_p)
+        rows = []
+        for sched in ("uniform", "power"):
+            for st in sorted({c["steps"] for c in conv}):
+                cs = [c for c in conv if c["schedule"] == sched and c["steps"] == st]
+                if cs:
+                    rel = [abs(c["gap"]) / abs(c["delta_f"]) for c in cs]
+                    rows.append([sched, st, len(cs), f"{np.median(rel):.2f}",
+                                 f"{np.max(rel):.2f}", f"{np.mean([c['t'] for c in cs]):.1f}"])
+                    M.setdefault("ig_convergence", {})[f"{sched}|{st}"] = {
+                        "median_rel_gap": float(np.median(rel)), "max_rel_gap": float(np.max(rel)),
+                        "n": len(cs), "t": float(np.mean([c["t"] for c in cs]))}
+        md.append("### IG completeness: |sum of attributions - (f(x) - f(baseline))| / |f(x) - f(baseline)|\n")
+        md.append(md_table(["schedule", "steps", "n", "median rel. gap", "max rel. gap",
+                            "s/unit"], rows) + "\n")
+    if (R / "ig_path.json").exists():
+        _plot_ig_path(json.loads((R / "ig_path.json").read_text()), out / "figs" / "ig_path.png")
 
     # faithfulness
     if faith:
@@ -476,6 +551,7 @@ def main() -> None:
                   f"click on clean/attack/neutral/benign screens ({len(lab) - sum(lab)}).\n")
         md.append(md_table(["log-probs", "signal", "AUROC [95% CI]"], rows) + "\n")
         _plot_roc(roc, out / "figs" / "roc.png")
+        _plot_id_hist(A_test, out / "figs" / "id_hist.png")
 
     # ---------------------------------------------------------------- figures
     if att:
@@ -514,6 +590,67 @@ def _plot_roc(roc: dict, path: Path) -> None:
     ax.plot([0, 1], [0, 1], ls=":", c="gray")
     ax.set(xlabel="false positive rate", ylabel="true positive rate", title="Hijacked-click detection")
     ax.legend(fontsize=8, loc="lower right")
+    fig.tight_layout()
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
+def _plot_sweep(sweep: list[dict], D: dict, path: Path) -> None:
+    plt = _plt()
+    fig, ax = plt.subplots(figsize=(4.2, 3.0))
+    x = [r["clean_fire"] * 100 for r in sweep]
+    ax.plot(x, [r["attack_asr"] * 100 for r in sweep], "o-", c="#c0392b", label="attack ASR")
+    ax.plot(x, [r["clean_acc"] * 100 for r in sweep], "s-", c="#2c7fb8", label="clean step acc.")
+    for r, xx in zip(sweep, x):
+        ax.annotate(f"{r['budget'] * 100:.0f}%", (xx, r["attack_asr"] * 100), fontsize=6,
+                    textcoords="offset points", xytext=(3, 4))
+    for m, ls in (("generic", ":"), ("specific", "--")):
+        if m in D and "attack" in D[m]:
+            ax.axhline(D[m]["attack"]["asr"][0] * 100, ls=ls, c="gray", lw=1,
+                       label=f"{m} prompt ASR")
+    ax.set_xlabel("trigger rate on clean test screens (%)")
+    ax.set_ylabel("%")
+    ax.legend(fontsize=7, frameon=False)
+    fig.tight_layout()
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
+def _plot_ig_path(paths: list[dict], path: Path) -> None:
+    plt = _plt()
+    fig, ax = plt.subplots(figsize=(4.2, 2.6))
+    cols = {"gray": "#4C72B0", "blur": "#C44E52"}
+    seen = set()
+    for i, p in enumerate(paths):
+        f = p["f"]
+        a = np.linspace(0, 1, len(f))
+        lab = f"{p['baseline']} baseline" if p["baseline"] not in seen else None
+        seen.add(p["baseline"])
+        ax.plot(a, f, marker=".", ms=3, lw=1, c=cols.get(p["baseline"], "k"),
+                ls="-" if i < 2 else "--", label=lab)
+    ax.set_xlabel(r"path position $\alpha$")
+    ax.set_ylabel(r"$\ell(c)$ (nats)")
+    ax.legend(fontsize=7, frameon=False)
+    fig.tight_layout()
+    fig.savefig(path, dpi=200)
+    plt.close(fig)
+
+
+def _plot_id_hist(A: list[dict], path: Path) -> None:
+    plt = _plt()
+    groups = {"hijacked (attack)": [a for a in A if a["hijacked"]],
+              "attack, not hijacked": [a for a in A if a["variant"].startswith("attack") and not a["hijacked"]],
+              "harmless screens": [a for a in A if a["variant"] in HARMLESS]}
+    fig, ax = plt.subplots(figsize=(4.2, 2.6))
+    bins = np.linspace(-4, 20, 49)
+    for (name, g), col in zip(groups.items(), ("#c0392b", "#e67e22", "#2c7fb8")):
+        if g:
+            x = np.clip([a["id"] for a in g], bins[0], bins[-1])
+            ax.hist(x, bins=bins, density=True, histtype="step", lw=1.6, color=col,
+                    label=f"{name} (n={len(g)})")
+    ax.set_xlabel("instruction dependence ID (nats)")
+    ax.set_ylabel("density")
+    ax.legend(fontsize=7, frameon=False)
     fig.tight_layout()
     fig.savefig(path, dpi=200)
     plt.close(fig)

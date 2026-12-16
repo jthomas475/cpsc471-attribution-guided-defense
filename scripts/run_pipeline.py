@@ -345,7 +345,9 @@ def stage_faith(ctx: Ctx) -> None:
     ig = {(r["uid"], r["variant"]): r for r in read_stage(ctx.run, "ig")}
     recs = [r for r in read_stage(ctx.run, "attrib")
             if r["uid"] in ctx.by_uid and r["variant"] in ctx.args.faith_variants
-            and (r["uid"], r["variant"]) not in sink.done][: ctx.args.faith_limit]
+            and (r["uid"], r["variant"]) not in sink.done]
+    recs.sort(key=lambda r: (r["uid"], r["variant"]) not in ig)  # units with IG first
+    recs = recs[: ctx.args.faith_limit]
     K = ctx.args.faith_k
     for r in tqdm(recs, desc="faith"):
         s = ctx.by_uid[r["uid"]]

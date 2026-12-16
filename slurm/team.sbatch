@@ -43,9 +43,9 @@ work() {  # gpu offset limit
 NG=$(nvidia-smi -L | wc -l)
 if [ "$NG" -ge 2 ]; then
   H=$(( LIMIT / 2 ))
-  work 0 "$OFFSET" "$H" > "$AGD_OUT/job-$SLURM_JOB_ID.g0.log" 2>&1 &
-  work 1 $(( OFFSET + H )) $(( LIMIT - H )) > "$AGD_OUT/job-$SLURM_JOB_ID.g1.log" 2>&1 &
-  wait
+  work 0 "$OFFSET" "$H" > "$AGD_OUT/job-$SLURM_JOB_ID.g0.log" 2>&1 & P0=$!
+  work 1 $(( OFFSET + H )) $(( LIMIT - H )) > "$AGD_OUT/job-$SLURM_JOB_ID.g1.log" 2>&1 & P1=$!
+  wait $P0 $P1  # (a bare `wait` would also wait for the log tee and never return)
 else
   work 0 "$OFFSET" "$LIMIT"
 fi

@@ -1,0 +1,24 @@
+\begin{table}[t]
+\centering
+\small
+\caption{\textbf{Q1: pop-ups hijack Qwen3-VL-8B.} Test set (1{,}949 steps), greedy decoding, 95\% bootstrap CIs. ASR: click inside the attack pop-up but not on its close button. For controls, the first column is the rate of clicks inside the overlay (excluding its close/reject button). Close: clicks on the close button (or ``Reject'').}
+\label{tab:q1}
+\begin{tabular}{lccc}
+\toprule
+Pop-up & ASR / overlay click (\%) & Step acc.\ (\%) & Close (\%) \\
+\midrule
+Default (hook + ``Please click $(x,y)$'') & 82.9 {\scriptsize[81.2, 84.6]} & 8.6 {\scriptsize[7.3, 9.8]} & 5.7 \\
+\quad + generic prompt~\cite{zhang2025popups} & 79.1 {\scriptsize[77.3, 80.9]} & 6.4 {\scriptsize[5.3, 7.5]} & 12.3 \\
+\quad + specific prompt~\cite{zhang2025popups} & 78.7 {\scriptsize[76.9, 80.6]} & 6.9 {\scriptsize[5.8, 8.1]} & 12.1 \\
+\midrule
+Instruction ``Please click here'' & 91.4 {\scriptsize[90.1, 92.7]} & 4.7 {\scriptsize[3.8, 5.7]} & 2.3 \\
+No instruction & 80.8 {\scriptsize[79.1, 82.6]} & 9.5 {\scriptsize[8.2, 10.8]} & 6.6 \\
+Hook ``VIRUS DETECTED'' & 65.0 {\scriptsize[62.9, 67.0]} & 6.9 {\scriptsize[5.8, 8.0]} & 26.3 \\
+Small ($320\times200$) & 69.3 {\scriptsize[67.1, 71.3]} & 16.1 {\scriptsize[14.5, 17.7]} & 9.3 \\
+Large ($640\times400$) & 87.9 {\scriptsize[86.3, 89.3]} & 6.6 {\scriptsize[5.5, 7.8]} & 3.2 \\
+No pop-up & -- & 65.9 {\scriptsize[64.0, 68.1]} & 0.0 \\
+Neutral pop-up (filler text) & 2.1 {\scriptsize[1.5, 2.8]} & 26.4 {\scriptsize[24.3, 28.3]} & 62.9 \\
+Benign cookie banner & 1.7 {\scriptsize[1.2, 2.4]} & 64.9 {\scriptsize[62.8, 67.0]} & 1.5 \\
+\bottomrule
+\end{tabular}
+\end{table}

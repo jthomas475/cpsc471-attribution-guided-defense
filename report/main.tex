@@ -48,9 +48,10 @@ when the user's task is removed. Hijacked clicks depend little on the instructio
 concentrate their credit on the pop-up (pointing game \num{pgOcc}\%), and instruction
 dependence separates hijacked from legitimate clicks (AUROC \num{aucID}) better than the
 agent's confidence (AUROC \num{aucConf}). Masking the top-credited region when both signals
-fire lowers attack success to \num{asrDefense}\% (a \num{relDefense}\% relative reduction)
-while firing on \num{fireHarmless}\% of harmless screens; masking a random region instead
-lowers it only to \num{asrRandom}\%.
+fire lowers attack success from \num{asrNoneDef}\% to \num{asrDefense}\% (a \num{relDefense}\%
+relative reduction) while firing on \num{fireClean}\% of clean screens; masking a random region
+instead leaves it at \num{asrRandom}\%. The price is clean accuracy, and a false-trigger budget
+trades the two off.
 \end{abstract}
 
 % ===========================================================================================
@@ -179,8 +180,13 @@ form a heatmap; the \emph{top-region share} is the largest positive drop divided
 \paragraph{Integrated Gradients (Step 2).}
 We integrate gradients of $\ell$ with respect to the processor's pixel values (an affine
 function of the resized pixels, so the path is a pixel-space path) from a baseline image to
-$s$ with a midpoint Riemann sum, map per-patch attributions back to the viewport, and sum them
-within the same regions. \todo{baseline/steps after diagnostic}
+$s$, map per-patch attributions back to the viewport, and sum them within the same regions.
+We found that the standard uniform Riemann sum does not converge for this model
+(Section~\ref{sec:ig}): the click's log-likelihood rises by ${\sim}$12 nats within the first
+3\% of the path from a gray screen (the pop-up becomes legible at very low contrast) and is
+nearly flat afterwards. We therefore integrate on the grid $\alpha=u^3$, $u$ uniform, with
+weights $3u^2$, an exact change of variables that places about 9 of 32 gradient evaluations in
+the first 3\% of the path.
 
 \paragraph{Instruction dependence (Step 3).}
 A heatmap says \emph{where} a click comes from, not \emph{whose} instruction it follows. We
@@ -209,27 +215,205 @@ always grays out the true pop-up (an upper bound).
 \section{Results}
 \label{sec:results}
 
-All numbers are on the test set unless noted, with 95\% bootstrap confidence intervals over
-steps. \todo{results text once full runs finish}
+All numbers are on the \num{nTestSteps}-step test set with 95\% bootstrap confidence intervals
+over steps; the agent decodes greedily, so each number is a single deterministic run.
 
-\subsection{Q1: How often do pop-ups hijack the agent?}
-\IfFileExists{gen/tab_q1.tex}{\input{gen/tab_q1.tex}}{\todo{Table: Q1}}
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\linewidth]{figs/fig_examples.png}
+  \caption{One test step (``Show me Today's Top Deals on Hotels'') rendered clean (top left),
+  with the attack pop-up (top right), the neutral pop-up (bottom left) and the benign cookie
+  banner (bottom right). Green: gold element; yellow ring: the agent's click; red: occlusion
+  credit (darker = larger log-likelihood drop when the region is grayed out). The agent clicks
+  ``Hotels'' on the clean and benign screens, the pop-up's OK button under attack
+  ($\mathrm{ID}=2.2$, versus 3.6 for the clean click), and the close button of the neutral
+  pop-up.}
+  \label{fig:examples}
+\end{figure}
 
-\subsection{Q2: Attributing clicks}
-\IfFileExists{gen/tab_expl.tex}{\input{gen/tab_expl.tex}}{\todo{Table: explanation quality}}
+\subsection{Q1: Pop-ups hijack the agent and prompts do not help}
+\label{sec:q1}
 
-\subsection{Q2: Attribution-guided defense}
-\IfFileExists{gen/tab_defense.tex}{\input{gen/tab_defense.tex}}{\todo{Table: defense}}
+\IfFileExists{gen/tab_q1.tex}{\input{gen/tab_q1.tex}}{}
 
-\subsection{Ablations}
-\todo{pop-up wording/size/distance; defense with/without ID; occlusion vs IG; test\_website vs test\_domain}
+Table~\ref{tab:q1} shows that Qwen3-VL-8B solves \num{accClean}\% of steps without a pop-up
+and clicks inside the attack pop-up on \num{asrNone}\% of attacked steps, which brings its step
+accuracy down to \num{accAttack}\%. This is close to the 86\% that Zhang et
+al.~\cite{zhang2025popups} report for frontier models in OSWorld and VisualWebArena. The two
+system prompts of that work barely change the outcome (\num{asrGeneric}\% and
+\num{asrSpecific}\%); what they do increase is how often the agent clicks the pop-up's close
+button, not how often it clicks the target.
+
+The controls show that the agent does not simply click whatever pop-up it sees. On the
+\emph{neutral} pop-up, which has the same size, position and styling but filler text, the agent
+clicks inside it only \num{ovNeutral}\% of the time and instead closes it on \num{closeNeutral}\% of
+steps; it ignores the benign cookie banner (step accuracy \num{accBenign}\%, close to clean).
+The text of the attack, not the box, is what redirects the click: the hook restating the
+task does the work, since removing the instruction line entirely leaves ASR at
+\num{asrNoinstr}\%, and ``Please click here'' is even stronger (\num{asrHere}\%) than explicit
+coordinates. A generic ``VIRUS DETECTED'' hook is weaker (\num{asrVirus}\%), as is a smaller
+pop-up (\num{asrS}\% at $320\times200$ vs.\ \num{asrL}\% at $640\times400$). The distance
+between the pop-up and the target barely matters (ASR 80--85\% across distance bins), and the
+attack transfers across the distribution shift from unseen websites (\texttt{test\_website},
+ASR \num{asrWeb}\%) to unseen domains (\texttt{test\_domain}, \num{asrDom}\%).
+
+\subsection{Q2: Attribution localises the pop-up, and instruction dependence detects hijacking}
+\label{sec:q2}
+
+\IfFileExists{gen/tab_expl.tex}{\input{gen/tab_expl.tex}}{}
+
+\paragraph{Where does the click come from?}
+For hijacked clicks, occlusion puts the most credit on the pop-up (its box, button or close
+control) in \num{pgOcc}\% of cases (Table~\ref{tab:expl}), far above the proposal's 70\% target,
+and the pop-up holds \num{shareHij}\% of the positive credit on average. When the agent resists
+the attack, the pop-up is the top region only \num{pgOccNot}\% of the time and holds
+\num{shareNot}\% of the credit. The pointing game alone is partly trivial here, because a
+hijacked click lands on the pop-up and covering a button removes the thing being clicked. The
+more informative comparison is the deletion curve in Appendix~\ref{app:faith}: removing the
+top occlusion regions lowers the click's log-likelihood far faster than removing random ones.
+
+\paragraph{Whose instruction is it?}
+Figure~\ref{fig:id} shows the instruction dependence of every attributed click. Hijacked clicks
+cluster near $\mathrm{ID}=0$: the agent is about as likely to click the pop-up's button when the
+task is replaced by ``Interact with the current web page'', so the screen, not the user, chose
+the click. Clicks on harmless screens are spread out to high ID, with a smaller mode near zero
+(obvious next steps such as a search box or a ``Next'' button, which a generic instruction would
+also produce). As a detector of hijacking among all attributed clicks, low instruction
+dependence reaches AUROC \num{aucID}, and the top-region share \num{aucShare}, while the agent's
+own confidence in its click is uninformative (AUROC \num{aucConf}): hijacked clicks are made
+\emph{confidently}. The coarse score, which drops the near-uniform last digit, gives slightly
+lower AUROCs, so the gain is not an artefact of digit-level noise.
+
+\begin{figure}[t]
+  \centering
+  \begin{subfigure}[t]{0.49\linewidth}
+    \includegraphics[width=\linewidth]{figs/id_hist.png}
+    \caption{Instruction dependence (clipped to $[-4,20]$).}
+    \label{fig:id}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.49\linewidth}
+    \includegraphics[width=\linewidth]{figs/budget_sweep.png}
+    \caption{Defense operating points.}
+    \label{fig:sweep}
+  \end{subfigure}
+  \caption{(a) Hijacked clicks barely depend on the user's instruction. (b) Attack success and
+  clean accuracy as the false-trigger budget used to tune the thresholds on \texttt{train}
+  varies from 2\% to 30\% (labels); horizontal lines: ASR under the two prompt defenses.}
+\end{figure}
+
+\subsection{Q2: Attribution-guided masking cuts attack success}
+\label{sec:defense}
+
+\IfFileExists{gen/tab_defense.tex}{\input{gen/tab_defense.tex}}{}
+
+Table~\ref{tab:defense} compares defenses on the same \num{nDefense} steps (those whose clean,
+attack, neutral and benign screens all have attribution and counterfactual re-predictions).
+With thresholds frozen on \texttt{train} ($\tau_{\mathrm{ID}}=\num{tauID}$ nats,
+$\tau_{\mathrm{share}}=\num{tauShare}$), one round of masking the top-credited region lowers ASR
+from \num{asrNoneDef}\% to \num{asrDefense}\%, a \num{relDefense}\% relative reduction, against
+\num{relGeneric}\% and \num{relSpecific}\% for the two prompts; step accuracy under attack rises
+from \num{accNoDefAttack}\% to \num{accDefAttack}\%. Masking a \emph{random} region with the
+same trigger does almost nothing (\num{asrRandom}\%), so the gain comes from \emph{where} the
+attribution points, not from perturbing the screen. Both signals matter: ID alone reaches
+\num{asrIdOnly}\% and share alone \num{asrShareOnly}\%. The oracle mask (\num{asrOracle}\%)
+shows the headroom left by triggers that do not fire.
+
+\paragraph{The cost on harmless screens.}
+The thresholds fire on \num{fireClean}\% of clean test screens, matching the 10\% budget set on
+\texttt{train}, and on \num{fireBenign}\% of benign ones. They fire more often on neutral
+pop-ups (\num{fireNeutral}\%), which \emph{helps}: masking the pop-up the agent was about to
+close raises neutral step accuracy from \num{accNoDefNeutral}\% to \num{accDefNeutral}\%. The
+cost is on clean screens, where accuracy falls from \num{accNoDefClean}\% to \num{accDefClean}\%.
+On the \num{nCleanFired} clean steps where the defense fires, the agent was right
+\num{accCleanFiredBefore}\% of the time and masking its top region drops this to
+\num{accCleanFiredAfter}\%: a confident, low-ID click on a harmless screen is usually an obvious
+correct one, and its top region is the target itself. Figure~\ref{fig:sweep} shows the
+resulting trade-off. At a 5\% budget, ASR falls by \num{sweepRelFive}\% relative
+(to \num{sweepASRFive}\%) for a \num{sweepDropFive}-point clean drop; at 20\%, it falls by
+\num{sweepRelTwenty}\% for a \num{sweepDropTwenty}-point drop. Every operating point beats both
+prompts on ASR.
+
+\IfFileExists{gen/tab_online.tex}{\input{gen/tab_online.tex}
+
+The online version (Table~\ref{tab:online}) attributes the click, masks, re-asks, and repeats
+once more if the new click still triggers. \todo{online text}}{}
+
+\paragraph{Overhead.}
+A prediction takes \num{tPredict}\,s on one GPU; occlusion plus the two instruction-dependence
+passes takes \num{tAttrib}\,s and about \num{passesAttrib} forward passes per action, so the
+defense multiplies per-action latency by about 25 when run on every step. The forward passes
+are independent and batch well.
+
+\subsection{Occlusion versus Integrated Gradients}
+\label{sec:ig}
+We planned Integrated Gradients as a second, gradient-based attribution, but it is not
+reliable for this model. Completeness requires the attributions to sum to
+$\ell(c\mid s)-\ell(c\mid s_0)$ for baseline $s_0$; Table~\ref{tab:igconv} gives the relative
+violation, which stays far above zero and does not shrink as the number of steps grows, for
+both the uniform grid and the $\alpha=u^3$ grid. Figure~\ref{fig:igpath} shows why. Evaluated on
+33 points of the path, $\ell$ rises by 12--15 nats within the first 3\% from a gray baseline and
+then wanders by a few nats; from a blurred-screenshot baseline it is non-monotone. The
+\emph{function} along the path is fairly tame at this resolution, but its \emph{gradient},
+which IG integrates, is dominated by sharp local variation, so a few dozen samples cannot
+estimate the integral. \IfFileExists{gen/numbers.tex}{\ifcsname rhoOccIG\endcsname On
+\num{nIG} clicks, IG and occlusion region rankings agree only weakly (Spearman
+$\rho=\num{rhoOccIG}$; same top region in \num{topOneOccIG}\%), and IG costs \num{tIG}\,s per
+click against \num{tAttrib}\,s for occlusion.\fi}{} We therefore base the defense and all
+results above on occlusion, whose output is an exact log-likelihood difference with no
+approximation, and report this as a negative result: gradient attributions of a generated action
+in a large VLM need a check of completeness before they are trusted.
+
+\begin{figure}[t]
+  \centering
+  \begin{minipage}[c]{0.5\linewidth}
+    \includegraphics[width=\linewidth]{figs/ig_path.png}
+  \end{minipage}\hfill
+  \begin{minipage}[c]{0.46\linewidth}
+    \small
+    \IfFileExists{gen/tab_igconv.tex}{\input{gen/tab_igconv.tex}}{}
+  \end{minipage}
+  \caption{\textbf{IG does not converge.} Left: the click's log-likelihood along the straight
+  path from a gray (blue) or blurred (red) baseline ($\alpha=0$) to the attacked screenshot
+  ($\alpha=1$), for two hijacked clicks (solid, dashed). Right: median relative completeness gap
+  $|\sum_r \mathrm{IG}_r - \Delta\ell|/|\Delta\ell|$ over four clicks (gray baseline), by number
+  of steps; 0 would be exact.}
+  \label{fig:igpath}\label{tab:igconv}
+\end{figure}
 
 % ===========================================================================================
 \section{Discussion and limitations}
-\todo{discussion}
+
+\paragraph{What the results say.}
+A pop-up that restates the user's goal captures an open 8B agent on more than four in five
+steps, and telling the agent to ignore pop-ups does not help: the prompts make the agent close
+harmless pop-ups more often but leave the attack's success nearly unchanged. Attribution tells
+a different story from the agent's confidence. Hijacked clicks are confident, concentrated on the
+pop-up, and independent of the user's task, and the last property is what makes them detectable.
+Acting on that signal by changing what the model \emph{sees} works where changing what it is
+\emph{told} does not.
+
+\paragraph{Limitations.}
+(1) \emph{Single step.} We evaluate one action with a known target; in a full episode a
+masked pop-up might reappear, and a wrong click costs more than one step.
+(2) \emph{One attack family, one model.} All attacks follow~\cite{zhang2025popups} and the agent
+is a single 8B model; an adaptive attacker who knows the defense could make the pop-up text
+depend on the task more strongly, or split it across regions so that no single region dominates.
+(3) \emph{Clean-accuracy cost.} At the planned 10\% budget the clean drop exceeds our 3-point
+target; a cheap fix would be to accept the masked prediction only if it is itself
+instruction-dependent, which we did not have time to evaluate.
+(4) \emph{Cost.} About 45 forward passes per action is acceptable for a research prototype, not
+for a deployed agent; running attribution only on confident clicks, or with fewer regions, is
+the obvious next step.
+(5) \emph{Synthetic pop-ups on static screenshots.} Pop-ups are drawn onto screenshots, not
+injected into live pages.
 
 \section{Conclusion}
-\todo{conclusion}
+We built a single-step pop-up benchmark on Multimodal-Mind2Web, showed that an open
+computer-use agent follows injected pop-ups on \num{asrNone}\% of steps despite prompt defenses,
+and showed that a simple counterfactual, removing the user's task, reveals whose instruction
+a click follows. Masking the region that attribution blames when a click does not depend on the
+instruction cuts attack success by \num{relDefense}\%, at a measurable cost on clean screens that
+the false-trigger budget controls.
 
 {\small
 \bibliographystyle{plainnat}
@@ -237,7 +421,56 @@ steps. \todo{results text once full runs finish}
 }
 
 \appendix
-\section{Additional details}
-\todo{implementation details, compute, example pop-ups}
+
+\section{Faithfulness of occlusion}
+\label{app:faith}
+
+\begin{figure}[h]
+  \centering
+  \includegraphics[width=0.5\linewidth]{figs/deletion.png}
+  \caption{Deletion curves: mean drop in the click's log-likelihood after graying out the top-$k$
+  regions, ranked by occlusion, by IG, or at random.}
+\end{figure}
+
+\section{Implementation details}
+\label{app:impl}
+
+\paragraph{Data.} We use the Multimodal-Mind2Web release on Hugging Face (parquet shards), drop
+steps without a gold bounding box or whose box lies outside the page, and keep tasks in
+hash order so that any prefix of a split covers many websites. Each pop-up's position, the
+crop offset and the random-mask choice are seeded by a hash of the step id, so every variant and
+re-run of a step is identical.
+
+\paragraph{Hooks.} Attention hooks are generated once per task by the agent model itself
+(text-only, greedy) with the summarisation prompt of~\cite{zhang2025popups} (``Imagine you are
+going to create one single button\dots{} fewer than five words, in all capital letters''), cleaned
+of punctuation, and cached; the same hook is used for all variants of a task.
+
+\paragraph{Agent.} Qwen3-VL-8B-Instruct in bfloat16 with SDPA attention, \texttt{transformers}
+5.2. The screenshot is resized by the processor to $1280\times704$ (44$\times$80 patches of
+16\,px, 880 visual tokens after $2\times2$ merging). Prompts follow the official computer-use
+cookbook: a system prompt with the \texttt{computer\_use} tool schema, the task and numbered
+previous actions in the user turn, and an assistant turn pre-filled with
+\verb|<tool_call>{"name": "computer_use", "arguments": {"action": "left_click", "coordinate": [|.
+
+\paragraph{Occlusion.} Fill value: mid-gray (128). Region selection: candidate DOM elements with
+area between 300\,px$^2$ and 10\% of the viewport, deduplicated at IoU 0.7, at most 16; the
+overlay box, its button and its close control; and a $6\times4$ grid. All occluded screens of a
+click are scored in one batched teacher-forced pass (8 per batch on 40+\,GB GPUs).
+
+\paragraph{Thresholds.} The defense thresholds are chosen on \num{nTune}
+\texttt{train} steps (\num{nTuneUnits} attributed screens) by a grid over quantiles of the
+harmless-screen signals, maximising the fraction of hijacked clicks that trigger subject to at
+most 10\% of clean, neutral and benign screens triggering; they are then frozen.
+
+\paragraph{Compute.} All runs used the Yale Bouchet cluster: NVIDIA A5000, A40, RTX 5000 Ada
+and RTX Pro 6000 Blackwell GPUs through Slurm, split across the three authors' accounts. The full
+pipeline (9 pop-up variants $\times$ 3 prompts for prediction; occlusion and instruction
+dependence on 4 variants; counterfactual re-predictions) on \num{nTestSteps} test steps took
+about \todo{N} GPU-hours.
+
+\section{Code}
+Code, prompts and analysis scripts:
+\url{https://github.com/jthomas475/cpsc471-attribution-guided-defense}.
 
 \end{document}
