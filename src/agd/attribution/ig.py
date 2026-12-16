@@ -14,7 +14,7 @@ Patch layout (verified by reconstructing an image from `pixel_values`): rows of
 from __future__ import annotations
 
 import torch
-from PIL import Image
+from PIL import Image, ImageFilter
 
 from agd.agent.qwen import Click, QwenAgent
 from agd.attribution.regions import GRAY
@@ -38,8 +38,12 @@ def integrated_gradients(
     steps: int = 24,
     batch_size: int = 1,
     extra_system: str | None = None,
+    baseline: str = "gray",
 ) -> dict:
-    """Returns {"attr": (gh, gw) per-patch attributions (CPU float32), "grid": (gh, gw),
+    """`baseline`: "gray" (uniform gray screenshot) or "blur" (Gaussian-blurred screenshot,
+    radius 24: text unreadable, layout and colour kept; a shorter, smoother path).
+
+    Returns {"attr": (gh, gw) per-patch attributions (CPU float32), "grid": (gh, gw),
     "f_input", "f_baseline", "completeness_gap"}."""
     model = agent.model
     model.requires_grad_(False)
@@ -51,8 +55,9 @@ def integrated_gradients(
         raise RuntimeError("answer tokenization differs in context")
     pv = inputs["pixel_values"].float()
     thw = inputs["image_grid_thw"]
-    base = agent.processor.image_processor(images=[Image.new("RGB", image.size, GRAY)],
-                                           return_tensors="pt")
+    base_img = (image.filter(ImageFilter.GaussianBlur(24)) if baseline == "blur"
+                else Image.new("RGB", image.size, GRAY))
+    base = agent.processor.image_processor(images=[base_img], return_tensors="pt")
     pv0 = base["pixel_values"].to(pv.device).float()
     assert pv0.shape == pv.shape and torch.equal(base["image_grid_thw"].to(thw.device), thw)
     delta = pv - pv0

@@ -319,12 +319,13 @@ def stage_ig(ctx: Ctx) -> None:
         torch.cuda.reset_peak_memory_stats() if torch.cuda.is_available() else None
         t = time.time()
         res = integrated_gradients(ctx.agent, img, s["task"], s["history"], click,
-                                   steps=ctx.args.ig_steps)
+                                   steps=ctx.args.ig_steps, baseline=ctx.args.ig_baseline)
         dt = time.time() - t
         mem = torch.cuda.max_memory_allocated() / 2**30 if torch.cuda.is_available() else None
         sums = region_sums(res["attr"], [r["box"] for r in a["regions"]], *img.size)
         sink.write({
             "uid": uid, "variant": v, "split": s["split"], "steps": ctx.args.ig_steps,
+            "baseline": ctx.args.ig_baseline,
             "t_ig": round(dt, 2), "peak_mem_gib": mem and round(mem, 2),
             "f_input": res["f_input"], "f_baseline": res["f_baseline"],
             "attr_total": res["attr_total"], "completeness_gap": res["completeness_gap"],
@@ -446,6 +447,7 @@ def main() -> None:
     ap.add_argument("--ig-variants", default="attack,clean")
     ap.add_argument("--ig-limit", type=int, default=100)
     ap.add_argument("--ig-steps", type=int, default=24)
+    ap.add_argument("--ig-baseline", default="gray", choices=["gray", "blur"])
     ap.add_argument("--faith-variants", default="attack,clean")
     ap.add_argument("--faith-limit", type=int, default=200)
     ap.add_argument("--faith-k", type=int, default=5)
