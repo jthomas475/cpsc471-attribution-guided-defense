@@ -62,7 +62,7 @@ task, and their action history. Since the
 screenshot is a key part of how they decide to act (and part of the prompt), what is rendered on the agent's screen is essentially text the
 model reads. Zhang et al.~\cite{zhang2025popups} previously showed that adversarial pop-ups exploit computer-use agents in this manner.
 A pop-up box that restates a user's goal and says ``Please click $(x,y)$'' was able to redirect frontier
-agents on 86\% of attacked steps. Furthermore, instructing the agent to ignore these pop-ups did not significantly improve agent performance. These pop-ups are a visual form of indirect prompt injection~\cite{greshake2023ipi} (instructions which
+agents on 86\% of attacked steps. Furthermore, instructing the agent to ignore these pop-ups did not reliably stop the attack. These pop-ups are a visual form of indirect prompt injection~\cite{greshake2023ipi} (instructions which
 arrive through content the agent observes, and are followed as if the user had written them).
 
 While prior work on visual pop-up attacks measures whether agents follow injected content, it has generally not focused on why they follow it. Furthermore, previously tested defenses are generally prompts that the attack itself can override. We seek to answer two questions. \textbf{Q1:} Firstly, how often does a pop-up hijack the click of an open VLM agent, and under which conditions (wording, size, distance to target, distribution shift)? \textbf{Q2:} Secondly, is it possible to attribute a click to the user's instruction or to injected screen content, and can that attribution help make computer-use agents more robust?
@@ -79,7 +79,7 @@ and evaluate it against prompt, random-mask, and oracle-mask baselines. Code and
 \url{https://github.com/jthomas475/cpsc471-attribution-guided-defense}.
 
 \paragraph{Project relevance to trustworthy deep learning.}
-This project combines two important aspects of trustworthy deep learning. The first aspect which this project is related to is adversarial robustness. The pop-up is a test time attack which doesn't need access to the model. We measure the agent's vulnerability across attack strengths and distribution shift (e.g.\ unseen websites and domains) and are able to evaluate a defense at inference time together with its cost on clean inputs. The second important aspect which this project is related to is explainability. For each generated action, we attempt to explain the action with perturbation (occlusion) and gradient (IG) attributions. Since the injected region is known, we are able to test explanations against ground truth for faithfulness, and against IG's completeness axiom. 
+This project combines two important aspects of trustworthy deep learning. The first aspect which this project is related to is adversarial robustness. The pop-up is a test-time attack which doesn't need access to the model. We measure the agent's vulnerability across attack strengths and distribution shift (e.g.\ unseen websites and domains) and are able to evaluate a defense at inference time together with its cost on clean inputs. The second important aspect which this project is related to is explainability. For each generated action, we attempt to explain the action with perturbation (occlusion) and gradient (IG) attributions. Since the injected region is known, we are able to test explanations against ground truth for faithfulness, and against IG's completeness axiom. 
 
 % ===========================================================================================
 \section{Related work}
@@ -101,7 +101,7 @@ shift, and SeeAct~\cite{zheng2024seeact} added screenshots and showed that groun
 right element is the main bottleneck. Neither, however, contains adversarial content.
 
 \paragraph{Prompt injection defenses.}
-Previous literature on defending against prompt injection for text-based LLM applications has explored various methods but are generally centered around either changing the input or changing the model. Spotlighting~\cite{hines2024spotlighting}, which was introduced by Microsoft, marks text which is not trusted with delimiters, interleaved
+Previous literature on defending against prompt injection for text-based LLM applications has explored various methods, which are generally centered around either changing the input or changing the model. Spotlighting~\cite{hines2024spotlighting}, which was introduced by Microsoft, marks text which is not trusted with delimiters, interleaved
 markers, or an encoding which allows the model to tell it apart from the user's instruction. StruQ~\cite{chen2025struq} out of UC Berkeley takes a different approach, separating the prompt and data into two channels. StruQ then fine-tunes the model to
 follow instructions only in the prompt channel. Instruction
 hierarchy~\cite{wallace2024hierarchy} trains models to give instructions found in tool outputs
@@ -426,7 +426,7 @@ are trusted.
 
 A pop-up that restates the user's goal captures an open 8B agent on more than four in five
 steps. Telling the agent to ignore pop-ups does not fix this: while such an instruction makes the agent close
-harmless pop-ups more often, the attack's success remains essentially the same. The distinction becomes clearer when examining the agent's click behavior:
+the attack pop-up more often (5.7\% $\to$ 12.3\%), the attack's success remains essentially the same. The distinction becomes clearer when examining the agent's click behavior:
 hijacked clicks are confident, concentrated on the
 pop-up, and independent of the user's task. They can therefore be detected and mitigated by changing what the model sees rather than what it is told. 
 
