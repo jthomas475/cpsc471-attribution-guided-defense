@@ -456,15 +456,12 @@ instruction cuts attack success by \num{relDefense}\%, at a measurable cost on c
 the false-trigger budget controls.
 
 \section*{Author contributions}
-All three authors designed the project together and split the cluster runs across their
-accounts.
-
-Jordan Thomas: I contributed by performing literature review and using those papers to brainstorm and subsequently refine our project idea with my group members.
+Jordan Thomas: I contributed by performing literature review and using those papers to brainstorm and subsequently refine our project idea with my group members. I additionally helped build the Qwen3-VL agent wrapper and the Multimodal-Mind2Web loader with Tyler. I also ran a share of the Bouchet cluster jobs, and wrote parts of the paper.
 
 Thomas Luong: I helped evaluate the occlusion and Integrated Gradients attributions to determine whether they potentially explained the agent's clicks against known pop-up locations, and I evaluated the defense against the baselines and its cost on harmless screens. I ran a share of the
 cluster jobs on my Bouchet account and monitored their completion, and I contributed to the paper.
 
-Tyler Chen: I built the data pipeline (Multimodal-Mind2Web loader with viewport cropping and the EDA script), and wrote the Qwen3-VL agent wrapper used for click prediction and scoring. I implemented the pop-up attacks and controls, the occlusion and Integrated Gradients attributions, the instruction-dependence score, and the attribution-guided defense with its baselines. I also made the pipeline run as sharded jobs so the team could split the runs across our Bouchet accounts. I also helped contribute to the final paper. 
+Tyler Chen: I built the data pipeline (Multimodal-Mind2Web loader with viewport cropping and the EDA script), and wrote the Qwen3-VL agent wrapper used for click prediction and scoring together with Jordan. I implemented the pop-up attacks and controls, the occlusion and Integrated Gradients attributions, the instruction-dependence score, and the attribution-guided defense with its baselines. I also made the pipeline run as sharded jobs so the team could split the runs across our Bouchet accounts. I also helped contribute to the final paper. 
 
 {\small
 \bibliographystyle{plainnat}
