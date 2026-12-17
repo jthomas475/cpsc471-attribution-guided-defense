@@ -80,23 +80,68 @@ uv run python scripts/eda.py --split test_website --n 300
 
 The report (`report/main.tex`) reads every number, table and figure from one analysis run.
 
-1. **Data.** `slurm/prepare.sbatch` (or `uv run python scripts/prepare.py --split <split> [--frac 0.25] --out $RUN`)
-   downloads Multimodal-Mind2Web from Hugging Face (`osunlp/Multimodal-Mind2Web`), crops a
-   1280x720 viewport per step, and writes `samples_<split>.jsonl` plus PNGs. The report uses all
-   usable `test_website` steps (973), a hashed 25% subsample of `test_domain` (976), and 200
-   `train` steps for threshold tuning. Crops, pop-up positions and random masks are seeded by a
+All commands below run from the repo root; on Bouchet, `slurm/env.sh` sets `$PY`, `$RUN` and the
+Hugging Face cache, and the `slurm/*.sbatch` scripts wrap the same commands.
+
+1. **Data** (CPU; `slurm/prepare.sbatch`). Downloads Multimodal-Mind2Web
+   (`osunlp/Multimodal-Mind2Web`), crops a 1280x720 viewport per step, and writes
+   `$RUN/samples_<split>.jsonl` plus PNGs. Crops, pop-up positions and random masks are seeded by a
    hash of the step id, so re-running gives identical screens.
+
+   ```bash
+   export RUN=results/main
+   uv run python scripts/prepare.py --split test_website --frac 1.0  --out $RUN  # 973 usable steps
+   uv run python scripts/prepare.py --split test_domain  --frac 0.25 --out $RUN  # 976 steps
+   uv run python scripts/prepare.py --split train        --frac 0.06 --out $RUN  # tuning pool
+   ```
+
 2. **GPU stages** (Qwen3-VL-8B-Instruct, one 24-48 GB GPU; about 55 GPU-hours for the full test
-   set): `scripts/run_pipeline.py --stages hooks,predict,attrib,cf,ig,faith,defense`. Each stage
-   appends to `$RUN/*.jsonl` and skips finished units, so jobs can be resubmitted to resume.
-   A quick check on a few steps: `--limit 20 --model Qwen/Qwen3-VL-2B-Instruct`.
-3. **Analysis** (CPU only): `uv run python scripts/analyze.py --run $RUN --write-thresholds`
-   tunes the defense thresholds on `train`, freezes them in `$RUN/thresholds.json`, and writes
-   `$RUN/analysis/{summary.md, metrics.json, figs/}`.
-4. **Report assets:** `uv run python scripts/report_assets.py --metrics $RUN/analysis/metrics.json
-   --out report/gen` regenerates `report/gen/*.tex` (numbers and tables); copy the figures from
-   `$RUN/analysis/figs/` to `report/figs/` and build with `cd report && latexmk -pdf main.tex`.
-   `report/refresh.sh` does steps 3-4 end to end from a laptop with `ssh bouchet` access.
+   set). Every stage appends to `$RUN/<stage>.jsonl` and skips finished units, so a job can be
+   resubmitted to resume; `--offset/--limit` split a set across jobs (`slurm/team.sbatch`).
+
+   ```bash
+   P="uv run python scripts/run_pipeline.py --run $RUN"
+   TEST=test_website,test_domain
+   ALLV=clean,attack,neutral,benign,attack_virus,attack_noinstr,attack_here,attack_S,attack_L
+   $P --stages hooks --split $TEST,train                     # task-specific pop-up hooks
+   $P --stages predict --split $TEST --variants $ALLV        # Q1: all pop-up variants
+   $P --stages predict --split $TEST --prompts generic,specific  # prompt baselines
+   $P --stages attrib,cf --split $TEST                       # occlusion, ID, counterfactual masks
+   AGD_SHARD=.tune $P --stages predict,attrib,cf --split train --limit 200   # threshold tuning
+   ```
+
+3. **Thresholds and analysis** (CPU only). Tunes the two defense thresholds on `train`, freezes
+   them in `$RUN/thresholds.json`, and writes `$RUN/analysis/{summary.md, metrics.json, figs/}`.
+
+   ```bash
+   uv run python scripts/analyze.py --run $RUN --write-thresholds
+   ```
+
+4. **Stages that need the frozen thresholds or a GPU sample** (`slurm/fast.sbatch`): the online
+   defense, IG, deletion curves and the IG convergence check. Then rerun step 3 (without
+   `--write-thresholds`) to add them to the analysis.
+
+   ```bash
+   $P --stages defense --split test_domain --limit 300
+   $P --stages defense --split test_website --offset 760 --limit 213
+   $P --stages ig --split test_domain --ig-variants attack,clean --ig-limit 100
+   $P --stages faith --split test_domain --faith-limit 150
+   uv run python scripts/ig_convergence.py --run $RUN --n 4 --out $RUN/ig_convergence.jsonl
+   uv run python scripts/analyze.py --run $RUN
+   ```
+
+5. **Report.** Regenerate `report/gen/*.tex` (every number and table), copy the figures, and build:
+
+   ```bash
+   uv run python scripts/report_assets.py --metrics $RUN/analysis/metrics.json --out report/gen
+   cp $RUN/analysis/figs/*.png report/figs/
+   cd report && latexmk -pdf main.tex
+   ```
+
+   `report/refresh.sh` does steps 3 and 5 end to end from a laptop with `ssh bouchet` access.
+
+**Quick smoke test** (a few minutes on any GPU, or slowly on CPU): add
+`--model Qwen/Qwen3-VL-2B-Instruct --limit 20` to the `$P` commands above and use a fresh `$RUN`.
 
 Where each result comes from (all computed by `analyze.py`): the Q1 table (attack variants,
 prompt baselines, distance bins, split shift) from `preds`; the explanation table (pointing game,

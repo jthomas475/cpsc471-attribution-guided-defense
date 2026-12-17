@@ -349,7 +349,8 @@ the attack, the pop-up is the top region only \num{pgOccNot}\% of the time and h
 hijacked click lands on the pop-up and covering a button removes the thing being clicked. The
 more informative comparison is the deletion curve (Appendix~\ref{app:faith}): on the same
 \num{nIG} hijacked clicks, graying out only the top occlusion region lowers the click's
-log-likelihood by \num{delOccOne} nats, against 6.8 for five random regions.
+log-likelihood by \num{delOccOne} nats, against \num{delRandOne} for one random region (and 6.8
+even for five).
 
 \paragraph{Whose instruction is it?}
 Figure~\ref{fig:id} shows the instruction dependence of every attributed click. Hijacked clicks
@@ -393,8 +394,8 @@ from \num{asrNoneDef}\% to \num{asrDefense}\%, a \num{relDefense}\% relative red
 \num{relGeneric}\% and \num{relSpecific}\% for the two prompts; step accuracy under attack rises
 from \num{accNoDefAttack}\% to \num{accDefAttack}\%. Masking a \emph{random} region with the
 same trigger does almost nothing (\num{asrRandom}\%), so the gain comes from \emph{where} the
-attribution points, not from perturbing the screen. Both signals matter: ID alone reaches
-\num{asrIdOnly}\% and share alone \num{asrShareOnly}\%. The trigger fires on only
+attribution points, not from perturbing the screen. An ablation of the trigger shows that both
+signals matter: with ID alone ASR is \num{asrIdOnly}\%, and with share alone \num{asrShareOnly}\%. The trigger fires on only
 \num{fireAttack}\% of attacked screens, and the oracle mask (\num{asrOracle}\%) shows the
 headroom left by the hijacked clicks it misses.
 
@@ -408,8 +409,9 @@ cost is on clean screens, where accuracy falls from \num{accNoDefClean}\% to \nu
 On the \num{nCleanFired} clean steps where the defense fires, the agent was right
 \num{accCleanFiredBefore}\% of the time and masking its top region drops this to
 \num{accCleanFiredAfter}\%: a confident, low-ID click on a harmless screen is usually an obvious
-correct one, and its top region is the target itself. Figure~\ref{fig:sweep} shows the
-resulting trade-off. At a 5\% budget, ASR falls by \num{sweepRelFive}\% relative
+correct one, and its top region is the target itself. Ablating the defense's one
+hyperparameter, the false-trigger budget used to tune the thresholds, traces the resulting
+trade-off (Figure~\ref{fig:sweep}). At a 5\% budget, ASR falls by \num{sweepRelFive}\% relative
 (to \num{sweepASRFive}\%) for a \num{sweepDropFive}-point clean drop; at 20\%, it falls by
 \num{sweepRelTwenty}\% for a \num{sweepDropTwenty}-point drop. Every operating point beats both
 prompts on ASR.
@@ -486,8 +488,8 @@ the obvious next step.
 injected into live pages.
 (6) \emph{Access.} The trigger needs the agent's token log-probabilities, so it cannot be applied
 as is to closed API agents that do not expose them.
-(7) \emph{Planned but not run.} We did not evaluate a second agent model, ablate the defense's
-region size or fill value, or compute insertion curves.
+(7) \emph{Planned but not run.} Beyond the trigger and budget ablations, we did not evaluate a
+second agent model, vary the defense's region size or fill value, or compute insertion curves.
 
 \section{Conclusion}
 We built a single-step pop-up benchmark on Multimodal-Mind2Web, showed that an open
