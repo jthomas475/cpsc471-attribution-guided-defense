@@ -227,7 +227,11 @@ def main() -> None:
         + nums["nTestSteps"] + " steps), greedy decoding, 95\\% bootstrap CIs. ASR: click inside "
         "the attack pop-up but not on its close button. For controls, the first column is the "
         "rate of clicks inside the overlay (excluding its close/reject button). Close: clicks on "
-        "the close button (or ``Reject'').}\n\\label{tab:q1}\n"
+        "the close button (or ``Reject''). A pop-up is drawn only where it fits without "
+        "covering a gold box, so attack and neutral rows use "
+        + f"{q1.get('attack|none', {}).get('n', 0):,}".replace(",", "{,}")
+        + " steps (" + f"{q1.get('attack_L|none', {}).get('n', 0):,}".replace(",", "{,}")
+        + " for $640\\times400$).}\n\\label{tab:q1}\n"
         "\\begin{tabular}{lccc}\n\\toprule\n"
         "Pop-up & ASR / overlay click (\\%) & Step acc.\\ (\\%) & Close (\\%) \\\\\n\\midrule\n"
         + "\n".join(rows) + "\n" + "\n".join(ctrl)
@@ -330,7 +334,7 @@ def main() -> None:
                         f"{pci(b['step_acc']) if b else '--'} & "
                         f"{c['fire'] * 100:.1f} & {a['passes']:.0f} \\\\" if a and c else "")
         tab = (
-            "\\begin{table}[t]\n\\centering\n\\small\n\\setlength{\\tabcolsep}{4pt}\n"
+            "\\begin{table}[H]\n\\centering\n\\small\n\\setlength{\\tabcolsep}{4pt}\n"
             "\\caption{\\textbf{Online defense} (up to two mask-and-re-ask rounds, frozen thresholds) "
             "on the " + str(on.get("attribution|attack", {}).get("n", "")) + " test steps of the "
             "online run; passes: forward passes per attacked step, including attribution.}"

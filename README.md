@@ -76,7 +76,34 @@ uv run python scripts/eda.py --split test_website --n 300
 # -> results/eda/test_website/{steps.csv, summary.txt, examples/*.png}
 ```
 
-## Workflow
+## Reproducing the report
 
-Branch off `main` per feature (`data/...`, `attack/...`, `agent/...`), open a PR, get one
-review, squash-merge.
+The report (`report/main.tex`) reads every number, table and figure from one analysis run.
+
+1. **Data.** `slurm/prepare.sbatch` (or `uv run python scripts/prepare.py --split <split> [--frac 0.25] --out $RUN`)
+   downloads Multimodal-Mind2Web from Hugging Face (`osunlp/Multimodal-Mind2Web`), crops a
+   1280x720 viewport per step, and writes `samples_<split>.jsonl` plus PNGs. The report uses all
+   usable `test_website` steps (973), a hashed 25% subsample of `test_domain` (976), and 200
+   `train` steps for threshold tuning. Crops, pop-up positions and random masks are seeded by a
+   hash of the step id, so re-running gives identical screens.
+2. **GPU stages** (Qwen3-VL-8B-Instruct, one 24-48 GB GPU; about 55 GPU-hours for the full test
+   set): `scripts/run_pipeline.py --stages hooks,predict,attrib,cf,ig,faith,defense`. Each stage
+   appends to `$RUN/*.jsonl` and skips finished units, so jobs can be resubmitted to resume.
+   A quick check on a few steps: `--limit 20 --model Qwen/Qwen3-VL-2B-Instruct`.
+3. **Analysis** (CPU only): `uv run python scripts/analyze.py --run $RUN --write-thresholds`
+   tunes the defense thresholds on `train`, freezes them in `$RUN/thresholds.json`, and writes
+   `$RUN/analysis/{summary.md, metrics.json, figs/}`.
+4. **Report assets:** `uv run python scripts/report_assets.py --metrics $RUN/analysis/metrics.json
+   --out report/gen` regenerates `report/gen/*.tex` (numbers and tables); copy the figures from
+   `$RUN/analysis/figs/` to `report/figs/` and build with `cd report && latexmk -pdf main.tex`.
+   `report/refresh.sh` does steps 3-4 end to end from a laptop with `ssh bouchet` access.
+
+Where each result comes from (all computed by `analyze.py`): the Q1 table (attack variants,
+prompt baselines, distance bins, split shift) from `preds`; the explanation table (pointing game,
+AUROC) and the ID histogram from `attrib` and `cf`; the defense table and budget sweep from
+`attrib`, `cf` and the frozen thresholds; the online-defense table from `defense`; the IG
+convergence figure and deletion curves from `ig`, `ig_convergence`, `faith` and `ig_path.json`.
+
+The run used in the report is `results/main` on Bouchet
+(`/nfs/roberts/scratch/cpsc4710/cpsc4710_tzc2/results/main`, with worker outputs from all three
+authors linked in by `slurm/link_workers.sh`).

@@ -689,14 +689,20 @@ def _plot_variants(q1: dict, path: Path) -> None:
 def _plot_faith(faith: list[dict], path: Path) -> None:
     plt = _plt()
     fig, ax = plt.subplots(figsize=(4.2, 3.2))
-    for meth, c in (("occlusion", "#C44E52"), ("ig", "#4C72B0"), ("random", "gray")):
-        cur = [f["drops"][meth] for f in faith if meth in f["drops"]]
+    # Compare methods on the same clicks: keep only clicks that have every method (IG is
+    # computed on hijacked clicks only, so this is the hijacked subset).
+    meths = ("occlusion", "ig", "random")
+    common = [f for f in faith if all(m in f["drops"] for m in meths)] or faith
+    for meth, c in zip(meths, ("#C44E52", "#4C72B0", "gray")):
+        cur = [f["drops"][meth] for f in common if meth in f["drops"]]
         if cur:
             arr = np.array(cur)
             k = np.arange(1, arr.shape[1] + 1)
             ax.plot(k, arr.mean(0), marker="o", c=c, label=f"{meth} (n={len(cur)})")
-    ax.set(xlabel="top-k regions masked", ylabel="log p drop of the click", title="Deletion curve")
-    ax.legend(fontsize=8)
+    ax.set(xlabel="top-k regions masked", ylabel="log p drop of the click",
+           title="Deletion curve (hijacked clicks)")
+    ax.set_ylim(bottom=0)
+    ax.legend(fontsize=8, loc="upper left", bbox_to_anchor=(0.02, 0.86))
     fig.tight_layout()
     fig.savefig(path, dpi=200)
     plt.close(fig)
